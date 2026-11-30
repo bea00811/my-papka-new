@@ -1,0 +1,33 @@
+--- a/src/modules/PersonalInformation/PersonalInformation.tsx
++++ b/src/modules/PersonalInformation/PersonalInformation.tsx
+@@ -87,7 +87,7 @@
+     isSuccess: isProfileSuccess,
+     refetch: profileRefetch,
+     isLoading: isProfileLoading,
+-  } = useGetProfileQuery('current');
++  } = useGetProfileQuery('current', { refetchOnMountOrArgChange: true });
+ 
+   const [
+     createFormDraft,
+@@ -109,7 +109,7 @@
+     data,
+     isError: isPersonalDraftStatusError,
+     refetch: refetchPersonalDraftStatus,
+-  } = useGetPersonalDraftStatusQuery();
++  } = useGetPersonalDraftStatusQuery(undefined, { refetchOnMountOrArgChange: true });
+ 
+   const anketDataStatusCode = data?.anketDataStatus?.[0]?.anketDataStatusCode;
+   const isAnketDataProcessing = anketDataStatusCode === 'Processing';
+--- a/src/modules/MyInformation/hooks/useExpiredAnketNeedAcceptAttention.ts
++++ b/src/modules/MyInformation/hooks/useExpiredAnketNeedAcceptAttention.ts
+@@ -4,7 +4,9 @@
+ 
+ /** Текст и признак отображения внимания для блока «Персональные данные». */
+ export function useExpiredAnketNeedAcceptAttention() {
+-  const { data: draftStatusData } = useGetPersonalDraftStatusQuery();
++  const { data: draftStatusData } = useGetPersonalDraftStatusQuery(undefined, {
++    refetchOnMountOrArgChange: true,
++  });
+ 
+   return getAnketAttentionInfo(draftStatusData?.anketDataStatus);
+ }
