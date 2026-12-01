@@ -1,0 +1,54 @@
+--- a/src/modules/PersonalInformation/PersonalInformation.tsx
++++ b/src/modules/PersonalInformation/PersonalInformation.tsx
+@@ -10,7 +10,6 @@
+ import {
+   useCancelFormDraftMutation,
+   useCreateFormDraftMutation,
+-  useGetPersonalDraftStatusQuery,
+   useLazyCheckFormQuery,
+   useLazyCheckListFormQuery,
+ } from 'core/api/personalData';
+@@ -105,13 +104,7 @@
+   //const [crcCode, setCrcCode] = useState('');
+   const [startCrcListener, setStartCrcListener] = useState(false);
+ 
+-  const {
+-    data,
+-    isError: isPersonalDraftStatusError,
+-    refetch: refetchPersonalDraftStatus,
+-  } = useGetPersonalDraftStatusQuery(undefined, { refetchOnMountOrArgChange: true });
+-
+-  const anketDataStatusCode = data?.anketDataStatus?.[0]?.anketDataStatusCode;
++  const anketDataStatusCode = profileData?.anketDataStatus?.[0]?.anketDataStatusCode;
+   const isAnketDataProcessing = anketDataStatusCode === 'Processing';
+ 
+   const hasFormDraftCreateError = Boolean(formDraftError);
+@@ -212,10 +205,9 @@
+   );
+ 
+   const goBackToProfileFromSuccess = useCallback(() => {
+-    refetchPersonalDraftStatus();
+     clearPersonalDataLocalStorage();
+     window.location.href = ROUTE_MY_INFORMATION;
+-  }, [clearPersonalDataLocalStorage, refetchPersonalDraftStatus]);
++  }, [clearPersonalDataLocalStorage]);
+ 
+   const goBackToProfile = useCallback(() => {
+     setSectorErrors([]);
+@@ -378,15 +370,13 @@
+   const isInvalidAnketDataStatus =
+     isProfileSuccess && !(profileData?.anketDataStatus && profileData.anketDataStatus.length > 0);
+ 
+-  const cannotLoadPersonalProfileHub =
+-    isProfileError || isPersonalDraftStatusError || isInvalidAnketDataStatus;
++  const cannotLoadPersonalProfileHub = isProfileError || isInvalidAnketDataStatus;
+ 
+   if (cannotLoadPersonalProfileHub) {
+     return (
+       <ErrorPage
+         onTryAgainClick={() => {
+           profileRefetch();
+-          refetchPersonalDraftStatus();
+         }}
+         goBackToProfile={() => navigate(ROUTE_MY_INFORMATION)}
+       />
