@@ -26,16 +26,21 @@
    API_SAVE_SNILS_CHANGES_FORM_DRAFT,
    API_SAVE_SRC_CHANGES_FORM_DRAFT,
    API_SET_RESIDENCES_STATUS,
-@@ -49,8 +48,7 @@
+@@ -49,13 +48,12 @@
    CheckListFormDataResponse,
    GetDraftRequestStatusType,
    OTPChallengeResponse,
 -  PersonalDataEmailRequest,
--  PersonalDataPhoneRequest,
 +  PersonalDataContactsRequest,
    PersonalDataFIORequest,
    PersonalDataFormCheckResponse,
    PersonalDataHdoRequest,
+   PersonalDataInnRequest,
+   PersonalDataPassportRequest,
+-  PersonalDataPhoneRequest,
+   PersonalDataRequest,
+   PersonalDataResponse,
+   PersonalDataSnilsRequest,
 @@ -115,19 +113,9 @@
          body: { request_Guid: requestGuid, INN },
        }),
