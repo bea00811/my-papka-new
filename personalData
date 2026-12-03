@@ -1,0 +1,407 @@
+import {
+  API_CANCEL_FORM_DRAFT,
+  API_CHECK_KLADR,
+  API_CONFIRM_FORM_DRAFT,
+  API_CREATE_FORM_DRAFT,
+  API_CREATE_FORM_DRAFT_CHECK,
+  API_CREATE_FORM_DRAFT_CHECK_LIST,
+  API_CREATE_FORM_DRAFT_CHECK_LIST_FILE,
+  API_CREATE_FORM_DRAFT_VERIFY,
+  API_GETTING_DRAFT,
+  API_GET_COUNTRIES_BY_KLADR,
+  API_GET_CRS_ISSUES,
+  API_GET_PROFILE_DRAFT_STATUS,
+  API_REQUEST_GET_HDO_DICTIONARIES,
+  API_SAVE_ADDRESS_CHANGES_FORM_DRAFT,
+  API_SAVE_ADDRESS_POSTAL_CHANGES_FORM_DRAFT,
+  API_SAVE_BUSINESS_RELATIONS_CHANGES_FORM_DRAFT,
+  API_SAVE_EMAIL_CHANGES_FORM_DRAFT,
+  API_SAVE_FIO_CHANGES_FORM_DRAFT,
+  API_SAVE_INN_CHANGES_FORM_DRAFT,
+  API_SAVE_PASSPORT_CHANGES_FORM_DRAFT,
+  API_SAVE_PERSON_DATA_CHANGES_FORM_DRAFT,
+  API_SAVE_PHONE_CHANGES_FORM_DRAFT,
+  API_SAVE_SNILS_CHANGES_FORM_DRAFT,
+  API_SAVE_SRC_CHANGES_FORM_DRAFT,
+  API_SET_RESIDENCES_STATUS,
+  API_UPLOAD_FILES,
+  API_UPLOAD_FILES_COMMIT,
+} from 'core/api/apiConstants';
+
+import {
+  CategoryCodes,
+  PersonalDraftStatusType,
+  RequestBusinessDataType,
+  RequestSrcDataType,
+  ResidencesStatus,
+} from 'modules/PersonalInformation/components/HDO/types';
+
+import {
+  CountriesDictionaryType,
+  CountryDictionaryType,
+  CountryListItem,
+  CrsIssuesType,
+  DraftProfileResponse,
+  InncrsAbsenceReasonType,
+  ProfileResponse,
+} from 'types/investmentProfile';
+import {
+  CheckListFormDataResponse,
+  GetDraftRequestStatusType,
+  OTPChallengeResponse,
+  PersonalDataEmailRequest,
+  PersonalDataFIORequest,
+  PersonalDataFormCheckResponse,
+  PersonalDataHdoRequest,
+  PersonalDataInnRequest,
+  PersonalDataPassportRequest,
+  PersonalDataPhoneRequest,
+  PersonalDataRequest,
+  PersonalDataResponse,
+  PersonalDataSnilsRequest,
+  PersonalDataType,
+  RequestErrorList,
+  UploadDraftFilesCommitRequest,
+  UploadDraftFilesRequest,
+} from 'types/personalData';
+
+import { apiUnionEntryPoint } from './apiUnionEntryPoint';
+
+export const personalDataApi = apiUnionEntryPoint.injectEndpoints({
+  endpoints: (builder) => ({
+    createFormDraft: builder.mutation<PersonalDataType, void>({
+      query: () => ({
+        url: API_CREATE_FORM_DRAFT,
+        method: 'POST',
+      }),
+      transformResponse: (response: PersonalDataResponse) => {
+        return response.requestStatus[0];
+      },
+    }),
+    saveFormDraft: builder.mutation<PersonalDataResponse, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CONFIRM_FORM_DRAFT,
+        method: 'POST',
+        body: { request_Guid: requestGuid },
+      }),
+    }),
+    getFormDraft: builder.query<ProfileResponse, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT,
+        method: 'GET',
+        params: {
+          request_Guid: requestGuid,
+        },
+      }),
+    }),
+    deleteFormDraft: builder.mutation<PersonalDataResponse, { requestGuid: string }>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT,
+        method: 'DELETE',
+        body: { request_Guid: requestGuid },
+      }),
+    }),
+    saveFormSnils: builder.mutation<void, PersonalDataSnilsRequest>({
+      query: ({ requestGuid, SNILS }) => ({
+        url: API_SAVE_SNILS_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: { request_Guid: requestGuid, SNILS },
+      }),
+    }),
+    saveFormINN: builder.mutation<void, PersonalDataInnRequest>({
+      query: ({ requestGuid, INN }) => ({
+        url: API_SAVE_INN_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: { request_Guid: requestGuid, INN },
+      }),
+    }),
+    saveFormPhone: builder.mutation<void, PersonalDataPhoneRequest>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_PHONE_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+    saveFormEmail: builder.mutation<void, PersonalDataEmailRequest>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_EMAIL_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+
+    saveFormFIO: builder.mutation<void, PersonalDataFIORequest>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_FIO_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+    saveFormPassport: builder.mutation<void, PersonalDataPassportRequest>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_PASSPORT_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+
+    saveFormAddress: builder.mutation<void, any>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_ADDRESS_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+    saveFormAddressPostal: builder.mutation<void, any>({
+      query: ({ requestGuid, ...params }) => ({
+        url: API_SAVE_ADDRESS_POSTAL_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          ...params,
+        },
+      }),
+    }),
+
+    saveFormPersonData: builder.mutation<void, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_SAVE_PERSON_DATA_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          businessRelationsConfirm: true,
+          independentConfirm: true,
+        },
+      }),
+    }),
+
+    saveFormBusinessRelations: builder.mutation<void, RequestBusinessDataType>({
+      query: ({ ...props }) => ({
+        url: API_SAVE_BUSINESS_RELATIONS_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: props,
+      }),
+    }),
+
+    saveResidencesStatusData: builder.mutation<void, ResidencesStatus>({
+      query: ({ ...props }) => ({
+        url: API_SET_RESIDENCES_STATUS,
+        method: 'POST',
+        body: props,
+      }),
+    }),
+
+    getPersonalDraftStatus: builder.query<PersonalDraftStatusType, void>({
+      query: () => ({
+        url: API_GET_PROFILE_DRAFT_STATUS,
+        method: 'GET',
+        params: {
+          datasets: 'AnketDataStatus',
+        },
+      }),
+    }),
+
+    saveSrcData: builder.mutation<void, RequestSrcDataType>({
+      query: ({ ...props }) => ({
+        url: API_SAVE_SRC_CHANGES_FORM_DRAFT,
+        method: 'POST',
+        body: props,
+      }),
+    }),
+
+    checkForm: builder.query<RequestErrorList[], PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT_CHECK,
+        params: {
+          request_Guid: requestGuid,
+        },
+      }),
+      transformResponse: (response: PersonalDataFormCheckResponse) => response.requestErrorList,
+    }),
+
+    checkListForm: builder.query<CheckListFormDataResponse, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT_CHECK_LIST,
+        params: {
+          request_Guid: requestGuid,
+        },
+      }),
+    }),
+    checkListFormFile: builder.query({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT_CHECK_LIST_FILE,
+        params: {
+          request_Guid: requestGuid,
+          type: 'Анкета',
+        },
+      }),
+    }),
+
+    getDraftForSign: builder.query<string, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_GETTING_DRAFT,
+        params: {
+          request_Guid: requestGuid,
+        },
+      }),
+      transformResponse: (response: GetDraftRequestStatusType) => response.requestStatus[0].status,
+    }),
+
+    setFormDraftVerify: builder.mutation<OTPChallengeResponse, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT_VERIFY,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+        },
+      }),
+    }),
+
+    getFormDraftData: builder.query<DraftProfileResponse, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CREATE_FORM_DRAFT,
+        params: {
+          request_Guid: requestGuid,
+        },
+      }),
+    }),
+
+    getHdoDictionaries: builder.query<PersonalDataHdoRequest, void>({
+      query: () => ({
+        url: API_REQUEST_GET_HDO_DICTIONARIES,
+      }),
+    }),
+
+    getResidenceCountries: builder.query<CountryListItem[], void>({
+      query: () => ({
+        url: API_GET_COUNTRIES_BY_KLADR,
+      }),
+      transformResponse: (response: CountriesDictionaryType) =>
+        response.countries.map((item, index) => {
+          return {
+            id: index,
+            value: item.name,
+            code: item.code,
+          };
+        }),
+    }),
+
+    getCrsIssues: builder.query<InncrsAbsenceReasonType[], void>({
+      query: () => ({
+        url: API_GET_CRS_ISSUES,
+      }),
+      transformResponse: (response: CrsIssuesType) => response.inncrsAbsenceReason,
+    }),
+
+    getKladrValue: builder.query({
+      query: ({ query, typeFilter }) => ({
+        url: API_CHECK_KLADR,
+        params: {
+          query,
+          maxCount: 5,
+          typeFilter,
+        },
+      }),
+      transformResponse: (response: any) => {
+        return response.suggestionList.map((item: any, index: number) => {
+          return {
+            value: item.value,
+            id: index,
+            postalCode: item.postalCode,
+            region: item.region,
+            regionType: item.regionType,
+          };
+        });
+      },
+    }),
+
+    uploadFiles: builder.mutation<any, UploadDraftFilesRequest>({
+      query: ({ requestGuid, type, file }) => ({
+        url: API_UPLOAD_FILES,
+        method: 'POST',
+        body: createFormData({ guid: requestGuid, type, file }),
+      }),
+    }),
+
+    uploadFilesCommit: builder.mutation<any, UploadDraftFilesCommitRequest>({
+      query: ({ requestGuid, type }) => ({
+        url: API_UPLOAD_FILES_COMMIT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+          type,
+        },
+      }),
+    }),
+
+    cancelFormDraft: builder.mutation<void, PersonalDataRequest>({
+      query: ({ requestGuid }) => ({
+        url: API_CANCEL_FORM_DRAFT,
+        method: 'POST',
+        body: {
+          request_Guid: requestGuid,
+        },
+      }),
+    }),
+  }),
+});
+
+function createFormData({ guid, type, file }: any) {
+  const formData = new FormData();
+  formData.append('request_Guid', guid);
+  formData.append('type', type);
+  if (file.length) {
+    file.forEach((item: any) => formData.append('file', item));
+  }
+  return formData;
+}
+
+export const {
+  useGetPersonalDraftStatusQuery,
+  useSaveFormAddressPostalMutation,
+  useUploadFilesCommitMutation,
+  useUploadFilesMutation,
+  useSaveResidencesStatusDataMutation,
+  useSaveSrcDataMutation,
+  useGetCrsIssuesQuery,
+  useGetResidenceCountriesQuery,
+  useLazyGetFormDraftDataQuery,
+  useSaveFormBusinessRelationsMutation,
+  useSaveFormPersonDataMutation,
+  useGetHdoDictionariesQuery,
+  useSaveFormPassportMutation,
+  useSaveFormFIOMutation,
+  useSaveFormAddressMutation,
+  useLazyGetKladrValueQuery,
+  useGetKladrValueQuery,
+  useSaveFormEmailMutation,
+  useSaveFormPhoneMutation,
+  useCancelFormDraftMutation,
+  useGetDraftForSignQuery,
+  useLazyGetDraftForSignQuery,
+  useSaveFormDraftMutation,
+  useLazyGetFormDraftQuery,
+  useCreateFormDraftMutation,
+  useSaveFormSnilsMutation,
+  useSaveFormINNMutation,
+  useLazyCheckFormQuery,
+  useDeleteFormDraftMutation,
+  useLazyCheckListFormQuery,
+  useCheckListFormFileQuery,
+  useSetFormDraftVerifyMutation,
+} = personalDataApi;
