@@ -1,0 +1,313 @@
+--- a/src/core/api/apiConstants.ts
++++ b/src/core/api/apiConstants.ts
+@@ -252,8 +252,7 @@
+ export const API_CREATE_FORM_DRAFT = API_REQUEST_URL + '/persons/current/profile/edit/draft';
+ export const API_SAVE_SNILS_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/snils';
+ export const API_SAVE_INN_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/inn';
+-export const API_SAVE_PHONE_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/phone';
+-export const API_SAVE_EMAIL_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/email';
++export const API_SAVE_CONTACTS_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/contacts';
+ export const API_SAVE_FIO_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/fio';
+ export const API_SAVE_PASSPORT_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/passport';
+ export const API_SAVE_ADDRESS_CHANGES_FORM_DRAFT = API_CREATE_FORM_DRAFT + '/save/address';
+--- a/src/core/api/personalData.ts
++++ b/src/core/api/personalData.ts
+@@ -15,12 +15,11 @@
+   API_SAVE_ADDRESS_CHANGES_FORM_DRAFT,
+   API_SAVE_ADDRESS_POSTAL_CHANGES_FORM_DRAFT,
+   API_SAVE_BUSINESS_RELATIONS_CHANGES_FORM_DRAFT,
+-  API_SAVE_EMAIL_CHANGES_FORM_DRAFT,
++  API_SAVE_CONTACTS_CHANGES_FORM_DRAFT,
+   API_SAVE_FIO_CHANGES_FORM_DRAFT,
+   API_SAVE_INN_CHANGES_FORM_DRAFT,
+   API_SAVE_PASSPORT_CHANGES_FORM_DRAFT,
+   API_SAVE_PERSON_DATA_CHANGES_FORM_DRAFT,
+-  API_SAVE_PHONE_CHANGES_FORM_DRAFT,
+   API_SAVE_SNILS_CHANGES_FORM_DRAFT,
+   API_SAVE_SRC_CHANGES_FORM_DRAFT,
+   API_SET_RESIDENCES_STATUS,
+@@ -49,8 +48,7 @@
+   CheckListFormDataResponse,
+   GetDraftRequestStatusType,
+   OTPChallengeResponse,
+-  PersonalDataEmailRequest,
+-  PersonalDataPhoneRequest,
++  PersonalDataContactsRequest,
+   PersonalDataFIORequest,
+   PersonalDataFormCheckResponse,
+   PersonalDataHdoRequest,
+@@ -115,19 +113,9 @@
+         body: { request_Guid: requestGuid, INN },
+       }),
+     }),
+-    saveFormPhone: builder.mutation<void, PersonalDataPhoneRequest>({
++    saveFormContacts: builder.mutation<void, PersonalDataContactsRequest>({
+       query: ({ requestGuid, ...params }) => ({
+-        url: API_SAVE_PHONE_CHANGES_FORM_DRAFT,
+-        method: 'POST',
+-        body: {
+-          request_Guid: requestGuid,
+-          ...params,
+-        },
+-      }),
+-    }),
+-    saveFormEmail: builder.mutation<void, PersonalDataEmailRequest>({
+-      query: ({ requestGuid, ...params }) => ({
+-        url: API_SAVE_EMAIL_CHANGES_FORM_DRAFT,
++        url: API_SAVE_CONTACTS_CHANGES_FORM_DRAFT,
+         method: 'POST',
+         body: {
+           request_Guid: requestGuid,
+@@ -389,8 +377,7 @@
+   useSaveFormAddressMutation,
+   useLazyGetKladrValueQuery,
+   useGetKladrValueQuery,
+-  useSaveFormEmailMutation,
+-  useSaveFormPhoneMutation,
++  useSaveFormContactsMutation,
+   useCancelFormDraftMutation,
+   useGetDraftForSignQuery,
+   useLazyGetDraftForSignQuery,
+--- a/src/types/personalData/responses.ts
++++ b/src/types/personalData/responses.ts
+@@ -8,6 +8,17 @@
+ export type PersonalDataInnRequest = { requestGuid: string; INN: string };
+ export type PersonalDataSnilsRequest = { requestGuid: string; SNILS: string };
+ export type PersonalDataActionType = 'I' | 'D' | 'U';
++export type PersonalDataContactsRequest = {
++  requestGuid: string;
++  countryCodeMain: string;
++  areaCodeMain: string;
++  phoneNumberMain: string;
++  countryCodeSec: string;
++  areaCodeSec: string;
++  phoneNumberSec: string;
++  emailMain: string;
++  emailSec: string;
++};
+ export type PersonalDataPhoneRequest = {
+   requestGuid: string;
+   action: PersonalDataActionType;
+--- a/src/modules/PersonalInformation/components/PersonalContacts/PersonalContacts.tsx
++++ b/src/modules/PersonalInformation/components/PersonalContacts/PersonalContacts.tsx
+@@ -15,9 +15,8 @@
+   useCancelFormDraftMutation,
+   useLazyCheckFormQuery,
+   useLazyGetFormDraftQuery,
++  useSaveFormContactsMutation,
+   useSaveFormDraftMutation,
+-  useSaveFormEmailMutation,
+-  useSaveFormPhoneMutation,
+ } from 'core/api/personalData';
+ 
+ import {
+@@ -36,7 +35,6 @@
+   changeCurrentSectorStatus,
+   contactsReducer,
+   getSectorsWithErrors,
+-  getValueChangeAction,
+   isValid,
+ } from 'modules/PersonalInformation/helper';
+ 
+@@ -45,11 +43,7 @@
+ import defaultIcon from 'images/icons/defaultSnackBar.png';
+ import { ReactComponent as InfoBadgeIcon } from 'images/raw-icons/orangeBadgeIcon.svg';
+ 
+-import {
+-  PersonalDataEmailRequest,
+-  PersonalDataPhoneRequest,
+-  RequestErrorList,
+-} from 'types/personalData';
++import { RequestErrorList } from 'types/personalData';
+ 
+ import {
+   CONTACTS_ERROR_CODES_FOR_INPUTS,
+@@ -89,27 +83,9 @@
+       isError: isSaveFormDraftDataError,
+     },
+   ] = useSaveFormDraftMutation();
+-  const [
+-    saveFormPhone,
+-    {
+-      data: formPhoneData,
+-      status: phoneChangeStatus,
+-      isError: isSavePhoneError,
+-      isLoading: isPhoneLoading,
+-    },
+-  ] = useSaveFormPhoneMutation();
++  const [saveFormContacts, { isLoading: isContactsLoading }] = useSaveFormContactsMutation();
+ 
+   const [
+-    saveFormEmail,
+-    {
+-      data: formEmailData,
+-      status: emailChangeStatus,
+-      isError: isSaveEmailError,
+-      isLoading: isEmailLoading,
+-    },
+-  ] = useSaveFormEmailMutation();
+-
+-  const [
+     checkForm,
+     {
+       data: checkFormDraft,
+@@ -120,8 +96,7 @@
+     },
+   ] = useLazyCheckFormQuery();
+ 
+-  const isMainLoading =
+-    isPhoneLoading || isEmailLoading || isCheckFormLoading || isCheckFormFetching;
++  const isMainLoading = isContactsLoading || isCheckFormLoading || isCheckFormFetching;
+ 
+   useEffect(() => {
+     if (sectorErrorsFromCheck.length) {
+@@ -179,88 +154,33 @@
+   ]);
+ 
+   const onPersonalContactsSave = useCallback(async () => {
+-    const savePromises = [];
+-    if (state.phone !== state.startPhone && !!state.phone) {
+-      const primaryPhoneData: PersonalDataPhoneRequest = {
++    const additionalPhone = state.additionalPhone || '';
++
++    try {
++      await saveFormContacts({
+         requestGuid,
+-        action: getValueChangeAction(state.startPhone, state.phone),
+-        areaCode: state.phone?.slice(0, 3) || '',
+-        contactTypeCode: 'PHONE_PRIMARY',
+-        countryCode: '7',
+-        phoneNumber: state.phone?.slice(3) || '',
+-        sequence: 1,
+-      };
+-      savePromises.push(saveFormPhone(primaryPhoneData));
+-    }
+-    if (state.email !== state.startEmail && !!state.email) {
+-      const primaryEmailData: PersonalDataEmailRequest = {
+-        requestGuid,
+-        action: getValueChangeAction(state.startEmail, state.email),
+-        contactTypeCode: 'EMAIL_PRIMARY',
+-        email: state.email,
+-        sequence: 1,
+-      };
+-      savePromises.push(saveFormEmail(primaryEmailData));
+-    }
+-    if (
+-      state.startAdditionalPhone !== state.additionalPhone ||
+-      state.startAdditionalPhoneCode !== state.additionalPhoneCode
+-    ) {
+-      const additionalPhoneData: PersonalDataPhoneRequest = {
+-        requestGuid,
+-        action: getValueChangeAction(
+-          `${state.startAdditionalPhoneCode}${state.startAdditionalPhone}`,
+-          `${state.additionalPhoneCode}${state.additionalPhone}`,
+-        ),
+-        areaCode: state.additionalPhone?.slice(0, 3),
+-        contactTypeCode: 'PHONE_ADDITIONAL',
+-        countryCode: state.additionalPhoneCode?.slice(1) || '',
+-        phoneNumber: state.additionalPhone?.slice(3) || '',
+-        sequence: 2,
+-      };
+-      savePromises.push(saveFormPhone(additionalPhoneData));
+-    }
+-    if (
+-      (state.additionalEmail || state.startAdditionalEmail) &&
+-      state.startAdditionalEmail !== state.additionalEmail
+-    ) {
+-      const additionalEmailData: PersonalDataEmailRequest = {
+-        requestGuid,
+-        action: getValueChangeAction(state.startAdditionalEmail, state.additionalEmail),
+-        contactTypeCode: 'EMAIL_ADDITIONAL',
+-        email: state.additionalEmail,
+-        sequence: 2,
+-      };
+-      savePromises.push(saveFormEmail(additionalEmailData));
+-    }
+-
+-    if (savePromises.length) {
+-      const results = await Promise.all(savePromises);
+-      const allSuccess = results.every(
+-        (result) => result && typeof result === 'object' && !('error' in result && result.error),
+-      );
+-
+-      if (allSuccess) {
+-        await checkAndSaveFormDraft();
+-      } else {
+-        setSnackbarErrors([MSG_CANT_SAVE_CHANGES]);
+-      }
++        countryCodeMain: '7',
++        areaCodeMain: state.phone.slice(0, 3),
++        phoneNumberMain: state.phone.slice(3),
++        countryCodeSec: (state.additionalPhoneCode || '').replace(/\D/g, ''),
++        areaCodeSec: additionalPhone.slice(0, 3),
++        phoneNumberSec: additionalPhone.slice(3),
++        emailMain: state.email || '',
++        emailSec: state.additionalEmail || '',
++      }).unwrap();
++      await checkAndSaveFormDraft();
++    } catch {
++      setSnackbarErrors([MSG_CANT_SAVE_CHANGES]);
+     }
+   }, [
+     checkAndSaveFormDraft,
+     requestGuid,
+-    saveFormEmail,
+-    saveFormPhone,
++    saveFormContacts,
+     state.additionalEmail,
+     state.additionalPhone,
+     state.additionalPhoneCode,
+     state.email,
+     state.phone,
+-    state.startAdditionalEmail,
+-    state.startAdditionalPhone,
+-    state.startAdditionalPhoneCode,
+-    state.startEmail,
+-    state.startPhone,
+   ]);
+ 
+   const MIN_ADDITIONAL_PHONE_DIGITS = 7;
+@@ -291,33 +211,12 @@
+     );
+   }, []);
+ 
+-  const isStartPhoneActive =
+-    state.startPhone !== state.phone && !state.phoneError && !state.phoneFieldActive;
+-
+-  const isStartEmailActive =
+-    state.startEmail !== state.email && !state.emailError && !state.emailFieldActive;
+-
+-  const isAdditionalEmailActive =
+-    state.startAdditionalEmail !== state.additionalEmail && !state.additionalEmailError;
+-
+-  const isAdditionalPhoneActive =
+-    state.startAdditionalPhone !== state.additionalPhone && !state.additionalPhoneError;
+-
+-  const isAdditionalPhoneCodeActive =
+-    state.startAdditionalPhoneCode !== state.additionalPhoneCode && !state.additionalPhoneCodeError;
+-
+-  const isAdditionalContactsActive =
+-    isAdditionalEmailActive || isAdditionalPhoneActive || isAdditionalPhoneCodeActive;
+-
+-  const isNotActive =
++  const isFieldFocused =
+     state.additionalEmailFieldActive ||
+     state.additionalPhoneCodeFieldActive ||
+     state.additionalPhoneFieldActive ||
+     state.phoneFieldActive ||
+     state.emailFieldActive;
+-
+-  const isStartActive =
+-    (isStartPhoneActive || isStartEmailActive || isAdditionalContactsActive) && !isNotActive;
+ 
+   useEffect(() => {
+     const startPhone =
+@@ -527,7 +426,7 @@
+   }
+ 
+   const isSaveBtnDisabled =
+-    !isStartActive ||
++    isFieldFocused ||
+     disabled ||
+     !isPersonProfileEdit ||
+     !state.phone ||
