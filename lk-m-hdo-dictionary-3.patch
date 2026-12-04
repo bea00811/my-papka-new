@@ -1,0 +1,1196 @@
+diff --git a/src/core/api/apiConstants.ts b/src/core/api/apiConstants.ts
+index a4b3b40..f5d1e63 100644
+--- a/src/core/api/apiConstants.ts
++++ b/src/core/api/apiConstants.ts
+@@ -284,7 +284,7 @@ export const API_GET_PROFILE_DRAFT_STATUS = API_REQUEST_URL + '/persons/current/
+ export const API_REQUEST_GET_COMPILATIONS = API_EDUCATION_URL + '/compilations';
+ 
+ export const API_REQUEST_GET_HDO_DICTIONARIES =
+-  API_REQUEST_URL + '/dictionaries/business_relations';
++  API_REQUEST_URL_V2 + '/dictionaries/business_relations';
+ 
+ // Заметки
+ export const API_REQUEST_PERSONS_CURRENT_NOTES = API_REQUEST_URL + '/persons/current/notes';
+diff --git a/src/core/api/personalData.ts b/src/core/api/personalData.ts
+index c4edc51..0e93062 100644
+--- a/src/core/api/personalData.ts
++++ b/src/core/api/personalData.ts
+@@ -28,7 +28,8 @@ import {
+ } from 'core/api/apiConstants';
+ 
+ import {
+-  CategoryCodes,
++  HdoDictionaryResponse,
++  HdoSection,
+   PersonalDraftStatusType,
+   RequestBusinessDataType,
+   RequestSrcDataType,
+@@ -51,7 +52,6 @@ import {
+   PersonalDataContactsRequest,
+   PersonalDataFIORequest,
+   PersonalDataFormCheckResponse,
+-  PersonalDataHdoRequest,
+   PersonalDataInnRequest,
+   PersonalDataPassportRequest,
+   PersonalDataRequest,
+@@ -269,10 +269,16 @@ export const personalDataApi = apiUnionEntryPoint.injectEndpoints({
+       }),
+     }),
+ 
+-    getHdoDictionaries: builder.query<PersonalDataHdoRequest, void>({
++    getHdoDictionaries: builder.query<HdoDictionaryResponse, void>({
+       query: () => ({
+         url: API_REQUEST_GET_HDO_DICTIONARIES,
+       }),
++      transformResponse: (response: HdoDictionaryResponse | HdoSection[]) =>
++        Array.isArray(response)
++          ? { businessRelationDictionary: response }
++          : {
++              businessRelationDictionary: response.businessRelationDictionary ?? [],
++            },
+     }),
+ 
+     getResidenceCountries: builder.query<CountryListItem[], void>({
+diff --git a/src/modules/PersonalInformation/components/HDO/HDO.tsx b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+index 06ae07c..2eff713 100644
+--- a/src/modules/PersonalInformation/components/HDO/HDO.tsx
++++ b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+@@ -26,18 +26,18 @@ import { ReactComponent as Check } from 'images/raw-icons/check.svg';
+ import ExclamationIcon from '../TaxesResidence/ExclamationIcon';
+ import styles from './HDO.module.pcss';
+ import Skeleton from './Skeleton';
+-import {
+-  CATEGORIES_DICTIONARY,
+-  HDO_ERROR_CODES_FOR_INPUTS,
+-  HDO_ERROR_CODES_FOR_SNACKBAR,
+-  initHdoState,
+-} from './const';
+-import { isAllFilled, stringFormatter } from './helper';
++import { HDO_ERROR_CODES_FOR_SNACKBAR, initHdoState } from './const';
++import { emptyHdoSelection, isHdoIncomplete } from './helper';
+ import { useGetHdoData } from './hooks/useGetHdoData';
+ import { useGetInitialHdoData2 } from './hooks/useGetInitialHdoData2';
+ import { useHdoDataChanged } from './hooks/useHdoDataChanged';
+ import { useSaveHdoData } from './hooks/useSaveHdoData';
+-import { HDOProps } from './types';
++import { HdoCategory, HdoSection, HDOProps, HdoSelection } from './types';
++
++type PickerState = {
++  categoryCode: string;
++  kind: 'type' | 'relation';
++};
+ 
+ const HDO2: FC<HDOProps> = ({
+   goBack,
+@@ -50,21 +50,18 @@ const HDO2: FC<HDOProps> = ({
+   businessRelations,
+   sectorErrorsFromCheck,
+ }) => {
+-  const { mapa } = useGetHdoData();
++  const { sections, isHdoLoading } = useGetHdoData();
+   const [state, setState] = useReducer(hdoReducer, initHdoState);
+-  const [BSoperations, setBSoperations] = useState(false);
+-  const [currentInput, setCurrentInput] = useState<0 | 1>(0);
+-  const [currentCode, setCurrentCode] =
+-    useState<keyof typeof CATEGORIES_DICTIONARY>('КОНВЕРСИОННЫЕ');
++  const [picker, setPicker] = useState<PickerState | null>(null);
+   const [showNotification, setShowNotification] = useState(false);
++  const [notificationLabel, setNotificationLabel] = useState('значение');
+   const { snackbarInfo, snackbarTopAlert } = useSnackbars();
+-  const { isHdoLoading } = useGetHdoData();
+   const [
+     getFormDraft,
+     { data: formDraft, isError: isFormDraftError, isLoading: isFormDraftLoading },
+   ] = useLazyGetFormDraftDataQuery();
+ 
+-  useGetInitialHdoData2(businessRelations, formDraft, isFormDraftError, setState);
++  useGetInitialHdoData2(sections, businessRelations, formDraft, isFormDraftError, setState);
+   const [isConfirmed, setIsConfirmed] = useState<string>(() => {
+     if (formDraft) {
+       return formDraft.personData[0].businessRelationsConfirm ? '0' : '1';
+@@ -78,13 +75,9 @@ const HDO2: FC<HDOProps> = ({
+ 
+   const isDisabledToChange = isConfirmed === '1' || disabled;
+   const isDisabledToSave =
+-    isDisabledToChange || (!isDataChanged && !isHdoTouched) || isAllFilled(state);
+-
+-  const inputErrors = useMemo(
+-    () =>
+-      sectorErrorsFromCheck.filter((item) => HDO_ERROR_CODES_FOR_INPUTS.includes(item.errorCode)),
+-    [sectorErrorsFromCheck],
+-  );
++    isDisabledToChange ||
++    (!isDataChanged && !isHdoTouched) ||
++    isHdoIncomplete(sections, state.newHdoData);
+ 
+   const snackbarErrors = useMemo(
+     () =>
+@@ -136,121 +129,139 @@ const HDO2: FC<HDOProps> = ({
+     };
+   }, [disabled, errorText, snackbarInfo]);
+ 
++  const pickerCategory = useMemo(
++    () =>
++      sections
++        .flatMap((section) => section.categories ?? [])
++        .find((category) => category.code === picker?.categoryCode),
++    [picker?.categoryCode, sections],
++  );
++
++  const pickerType = pickerCategory?.types?.find(
++    (type) => type.code === state.newHdoData[pickerCategory.code]?.typeCode,
++  );
++
++  const pickerItems =
++    picker?.kind === 'relation' ? pickerType?.relations ?? [] : pickerCategory?.types ?? [];
++
++  const pickerTitle =
++    picker?.kind === 'relation'
++      ? pickerType?.childName || 'Выберите значение'
++      : pickerCategory?.childName || 'Выберите значение';
++
++  const selectedPickerCode =
++    picker?.kind === 'relation'
++      ? state.newHdoData[picker.categoryCode]?.relationCode
++      : picker
++        ? state.newHdoData[picker.categoryCode]?.typeCode
++        : '';
++
++  const updateSelection = (categoryCode: string, next: HdoSelection) => {
++    setState({
++      newHdoData: {
++        ...state.newHdoData,
++        [categoryCode]: next,
++      },
++    });
++    setIsHdoTouched(true);
++  };
++
++  const selectCategory = (section: HdoSection, categoryCode: string) => {
++    const current = state.newHdoData[categoryCode] ?? emptyHdoSelection();
++    const nextMap = { ...state.newHdoData };
++
++    if (section.multiValue) {
++      nextMap[categoryCode] = { ...current, checked: !current.checked };
++    } else {
++      (section.categories ?? []).forEach((category) => {
++        const item = nextMap[category.code] ?? emptyHdoSelection();
++        nextMap[category.code] = { ...item, checked: category.code === categoryCode };
++      });
++    }
++
++    setState({ newHdoData: nextMap });
++    setIsHdoTouched(true);
++  };
++
++  const openPicker = (category: HdoCategory, kind: 'type' | 'relation') => {
++    if (isDisabledToChange) return;
++
++    if (kind === 'relation' && !state.newHdoData[category.code]?.typeCode) {
++      setNotificationLabel(category.childName?.toLowerCase() || 'значение');
++      setShowNotification(true);
++      return;
++    }
++
++    setPicker({ categoryCode: category.code, kind });
++  };
++
+   useEffect(() => {
+     if (!showNotification) return;
+     const id = snackbarTopAlert?.show({
+       autoClose: 3000,
+       variant: 'secondary',
+-      label: 'Сначала укажите вид операции',
++      label: `Сначала укажите ${notificationLabel}`,
+     });
+ 
+     return () => {
+       id && snackbarTopAlert?.close(id);
+       setShowNotification(false);
+     };
+-  }, [showNotification, snackbarTopAlert]);
+-
+-  const currentItem = useMemo(() => {
+-    return mapa?.find((item) => item.code === currentCode);
+-  }, [currentCode, mapa]);
+-
+-  const codes = useMemo(() => {
+-    const currentCategory = CATEGORIES_DICTIONARY?.[currentCode];
+-    const currentCodeValue = state.newHdoData[currentCategory].businessRelationTypeCode;
+-    const values = currentItem?.currentPurposes?.map((elem) => elem.businessRelationTypeCode);
+-    return values?.map((item) => (
+-      <div
+-        onClick={() => {
+-          const selectedTypeCode = stringFormatter(item);
+-          const currentTypeCode = state.newHdoData[currentCategory].businessRelationTypeCode;
+-          const shouldResetRelationCode =
+-            currentTypeCode.trim().toUpperCase() !== selectedTypeCode.trim().toUpperCase();
+-
+-          setState({
+-            newHdoData: {
+-              ...state.newHdoData,
+-              [currentCategory]: {
+-                ...state.newHdoData[currentCategory],
+-                businessRelationTypeCode: selectedTypeCode,
+-                businessRelationCode: shouldResetRelationCode
+-                  ? ''
+-                  : state.newHdoData[currentCategory].businessRelationCode,
+-              },
+-            },
+-          });
+-          setIsHdoTouched(true);
+-          setBSoperations(false);
+-        }}
+-        key={item}
+-      >
+-        <div className={styles.changeRiskGroupItem}>
+-          <span>{stringFormatter(item)}</span>
+-          {stringFormatter(item) === currentCodeValue && <Check />}
+-        </div>
+-      </div>
+-    ));
+-  }, [currentCode, currentItem?.currentPurposes, state.newHdoData]);
+-
+-  const purposes = useMemo(() => {
+-    const currentCategory = CATEGORIES_DICTIONARY?.[currentCode];
+-    const currentCategoryValue = state.newHdoData[currentCategory].businessRelationCode;
+-    const values = currentItem?.currentPurposes
+-      ?.find(
+-        (it) =>
+-          it.businessRelationTypeCode ===
+-          state.newHdoData[currentCategory].businessRelationTypeCode.toUpperCase(),
+-      )
+-      ?.categories?.map((elem) => elem.businessRelationCode);
+-    return (
+-      values?.map((item) => (
+-        <div
+-          onClick={() => {
+-            setState({
+-              newHdoData: {
+-                ...state.newHdoData,
+-                [currentCategory]: {
+-                  ...state.newHdoData[currentCategory],
+-                  businessRelationCode: stringFormatter(item),
+-                },
+-              },
+-            });
+-            setIsHdoTouched(true);
+-            setBSoperations(false);
+-          }}
+-          key={item}
+-        >
+-          <div className={styles.changeRiskGroupItem}>
+-            <span>{stringFormatter(item)}</span>
+-            {stringFormatter(item) === currentCategoryValue && <Check />}
+-          </div>
+-        </div>
+-      )) || []
+-    );
+-  }, [currentCode, currentItem?.currentPurposes, state.newHdoData]);
+-
+-  const {
+-    isChecked: conversChecked,
+-    businessRelationCode: conversBusinessRelationCode,
+-    businessRelationTypeCode: conversBusinessRelationTypeCode,
+-  } = state.newHdoData.convers;
+-
+-  const {
+-    isChecked: targetChecked,
+-    businessRelationCode: targetBusinessRelationCode,
+-    businessRelationTypeCode: targetBusinessRelationTypeCode,
+-  } = state.newHdoData.targets;
+-
+-  const {
+-    isChecked: speculativeChecked,
+-    businessRelationTypeCode: speculativeBusinessRelationTypeCode,
+-  } = state.newHdoData.speculative;
+-
+-  const { isChecked: otherChecked } = state.newHdoData.other;
++  }, [notificationLabel, showNotification, snackbarTopAlert]);
+ 
+   if (isSaving || isHdoLoading || isFormDraftLoading) {
+     return <CircleLoader type="page" brandColor />;
+   }
+ 
++  const renderCategoryFields = (category: HdoCategory, selection: HdoSelection) => {
++    if (!selection.checked) return null;
++
++    const types = category.types ?? [];
++    const selectedType = types.find((type) => type.code === selection.typeCode);
++    const relations = selectedType?.relations ?? [];
++
++    return (
++      <>
++        {!!types.length && (
++          <div onClick={() => openPicker(category, 'type')}>
++            <Input
++              label={category.childName || 'Выберите значение'}
++              value={selectedType?.name || ''}
++              addonAfter={<ArrowDown />}
++              className={styles.input}
++              placeholder={category.childName || 'Выберите значение'}
++              disabled={isDisabledToChange}
++            />
++          </div>
++        )}
++        {!!relations.length && (
++          <div onClick={() => openPicker(category, 'relation')}>
++            <Input
++              label={selectedType?.childName || 'Выберите значение'}
++              value={relations.find((item) => item.code === selection.relationCode)?.name || ''}
++              addonAfter={<ArrowDown />}
++              className={styles.input}
++              placeholder={selectedType?.childName || 'Выберите значение'}
++              disabled={isDisabledToChange}
++            />
++          </div>
++        )}
++        {category.needComment && (
++          <Input
++            label="Комментарий"
++            value={selection.other}
++            className={styles.input}
++            placeholder="Укажите значение"
++            disabled={isDisabledToChange}
++            onChange={(event) =>
++              updateSelection(category.code, { ...selection, other: event.target.value })
++            }
++          />
++        )}
++      </>
++    );
++  };
++
+   return (
+     <>
+       <HeaderPage title="Редактирование данных" leftIconVariant="back" onLeftIconClick={goBack} />
+@@ -308,188 +319,30 @@ const HDO2: FC<HDOProps> = ({
+               </Text>
+             </div>
+           )}
+-          <div className={styles.spacer} />
+-          <Text type={'bodySemiBold'} className={styles.subTitle}>
+-            Характер деловых отношений
+-          </Text>
+-          <div>
+-            <div className={styles.hdoGroup}>
+-              <Checkbox
+-                label="Конверсионные (валютообменные сделки)"
+-                checked={conversChecked}
+-                onChange={() => {
+-                  const { convers } = state.newHdoData;
+-                  setState({
+-                    newHdoData: {
+-                      ...state.newHdoData,
+-                      convers: { ...convers, isChecked: !conversChecked },
+-                    },
+-                  });
+-                  setIsHdoTouched(true);
+-                  setCurrentCode('КОНВЕРСИОННЫЕ');
+-                }}
+-                className={styles.checkBox}
+-                disabled={isDisabledToChange}
+-              />
+-              {conversChecked && (
+-                <>
+-                  <div
+-                    onClick={() => {
+-                      setBSoperations(true);
+-                      setCurrentCode('КОНВЕРСИОННЫЕ');
+-                      setCurrentInput(0);
+-                    }}
+-                  >
+-                    <Input
+-                      label="Вид операции"
+-                      value={stringFormatter(conversBusinessRelationTypeCode)}
+-                      addonAfter={<ArrowDown />}
+-                      className={styles.input}
+-                      placeholder={`Выберите операцию`}
+-                    />
+-                  </div>
+-                  <div
+-                    onClick={() => {
+-                      if (conversBusinessRelationTypeCode) {
+-                        setBSoperations(true);
+-                        setCurrentInput(1);
+-                        setCurrentCode('КОНВЕРСИОННЫЕ');
+-                      } else {
+-                        setShowNotification(true);
+-                      }
+-                    }}
+-                  >
+-                    <Input
+-                      label="Источник или цели"
+-                      value={stringFormatter(conversBusinessRelationCode)}
+-                      addonAfter={<ArrowDown />}
+-                      className={styles.input}
+-                      placeholder="Выберите источник или цели"
+-                    />
+-                  </div>
+-                </>
+-              )}
+-            </div>
+-            <div className={styles.hdoGroup}>
+-              <Checkbox
+-                label="Разовые целевые операции с одним или несколькими инструментами"
+-                checked={targetChecked}
+-                onChange={() => {
+-                  const { targets } = state.newHdoData;
+-                  setState({
+-                    newHdoData: {
+-                      ...state.newHdoData,
+-                      targets: { ...targets, isChecked: !targetChecked },
+-                    },
+-                  });
+-                  setIsHdoTouched(true);
+-                  setCurrentCode('ЦЕЛЕВЫЕ');
+-                  setCurrentInput(0);
+-                }}
+-                className={styles.checkBox}
+-                disabled={isDisabledToChange}
+-              />
+-              {targetChecked && (
+-                <>
+-                  <div
+-                    onClick={() => {
+-                      setBSoperations(true);
+-                      setCurrentCode('ЦЕЛЕВЫЕ');
+-                      setCurrentInput(0);
+-                    }}
+-                  >
+-                    <Input
+-                      label="Вид операции"
+-                      value={stringFormatter(targetBusinessRelationTypeCode)}
+-                      addonAfter={<ArrowDown />}
+-                      className={styles.input}
+-                      placeholder={`Выберите операцию`}
+-                    />
+-                  </div>
+-                  {targetBusinessRelationTypeCode.toUpperCase() !== 'ИНОЕ' && (
+-                    <div
+-                      onClick={() => {
+-                        if (targetBusinessRelationTypeCode) {
+-                          setCurrentCode('ЦЕЛЕВЫЕ');
+-                          setBSoperations(true);
+-                          setCurrentInput(1);
+-                        } else {
+-                          setShowNotification(true);
+-                        }
+-                      }}
+-                    >
+-                      <Input
+-                        label="Источник или цели"
+-                        value={stringFormatter(targetBusinessRelationCode)}
+-                        addonAfter={<ArrowDown />}
+-                        className={styles.input}
+-                        placeholder="Выберите источник или цели"
+-                      />
+-                    </div>
+-                  )}
+-                </>
+-              )}
+-            </div>
+-            <div className={styles.hdoGroup}>
+-              <Checkbox
+-                label="Спекулятивный или инвестиционный характер сделок с разнообразными ЦБ и/или производными финансовыми 
+-                инструментами и/или валютой, хеджирование"
+-                checked={speculativeChecked}
+-                onChange={() => {
+-                  const { speculative } = state.newHdoData;
+-                  setState({
+-                    newHdoData: {
+-                      ...state.newHdoData,
+-                      speculative: { ...speculative, isChecked: !speculativeChecked },
+-                    },
+-                  });
+-                  setIsHdoTouched(true);
+-                  setCurrentCode('СПЕКУЛЯТИВНЫЕ');
+-                  setCurrentInput(0);
+-                }}
+-                className={styles.checkBox}
+-                disabled={isDisabledToChange}
+-              />
+-              {speculativeChecked && (
+-                <>
+-                  <div
+-                    onClick={() => {
+-                      if (isDisabledToChange) return;
+-                      setBSoperations(true);
+-                      setCurrentCode('СПЕКУЛЯТИВНЫЕ');
+-                    }}
+-                  >
+-                    <Input
+-                      label="Срок"
+-                      value={stringFormatter(speculativeBusinessRelationTypeCode)}
+-                      addonAfter={<ArrowDown />}
+-                      className={styles.input}
+-                      placeholder={`Выберите срок`}
++          {sections.map((section) => (
++            <div key={section.code}>
++              <div className={styles.spacer} />
++              <Text type={'bodySemiBold'} className={styles.subTitle}>
++                {section.name}
++              </Text>
++              {(section.categories ?? []).map((category) => {
++                const selection = state.newHdoData[category.code] ?? emptyHdoSelection();
++
++                return (
++                  <div className={styles.hdoGroup} key={category.code}>
++                    <Checkbox
++                      label={category.name}
++                      checked={selection.checked}
++                      onChange={() => selectCategory(section, category.code)}
++                      className={styles.checkBox}
+                       disabled={isDisabledToChange}
+                     />
++                    {renderCategoryFields(category, selection)}
+                   </div>
+-                </>
+-              )}
++                );
++              })}
+             </div>
+-            <div className={styles.hdoGroup}>
+-              <Checkbox
+-                label={<span className={styles.otherLabel}>Иные</span>}
+-                checked={otherChecked}
+-                onChange={() => {
+-                  const { other } = state.newHdoData;
+-                  setState({
+-                    newHdoData: {
+-                      ...state.newHdoData,
+-                      other: { ...other, isChecked: !otherChecked },
+-                    },
+-                  });
+-                  setIsHdoTouched(true);
+-                }}
+-                className={styles.checkBox}
+-                disabled={isDisabledToChange}
+-              />
+-            </div>
+-          </div>
++          ))}
+         </div>
+         <div className={styles.buttonWrapper}>
+           <Button disabled={isDisabledToSave} onClick={saveData}>
+@@ -498,19 +351,43 @@ const HDO2: FC<HDOProps> = ({
+         </div>
+       </div>
+       <BottomSheet
+-        open={BSoperations}
+-        onDismiss={() => setBSoperations(false)}
+-        className={cx(styles.wrap, !BSoperations && styles.bsWrapFixed)}
++        open={!!picker}
++        onDismiss={() => setPicker(null)}
++        className={cx(styles.wrap, !picker && styles.bsWrapFixed)}
+       >
+         <div className={styles.BHtitle}>
+-          <Text type={'bodySemiBold'}>
+-            {currentInput === 0
+-              ? `Выберите ${currentCode === 'СПЕКУЛЯТИВНЫЕ' ? 'срок' : 'операцию'}`
+-              : 'Выберите источник или цели'}
+-          </Text>
++          <Text type={'bodySemiBold'}>{pickerTitle}</Text>
+         </div>
+         <div className={styles.changeRiskGroup}>
+-          {!isHdoLoading ? <> {currentInput === 0 ? codes : purposes}</> : <Skeleton />}
++          {!isHdoLoading ? (
++            pickerItems.map((item) => (
++              <div
++                key={item.code}
++                onClick={() => {
++                  if (!picker) return;
++                  const current = state.newHdoData[picker.categoryCode] ?? emptyHdoSelection();
++                  updateSelection(picker.categoryCode, {
++                    ...current,
++                    typeCode: picker.kind === 'type' ? item.code : current.typeCode,
++                    relationCode:
++                      picker.kind === 'relation'
++                        ? item.code
++                        : current.typeCode === item.code
++                          ? current.relationCode
++                          : '',
++                  });
++                  setPicker(null);
++                }}
++              >
++                <div className={styles.changeRiskGroupItem}>
++                  <span>{item.name}</span>
++                  {item.code === selectedPickerCode && <Check />}
++                </div>
++              </div>
++            ))
++          ) : (
++            <Skeleton />
++          )}
+         </div>
+       </BottomSheet>
+     </>
+diff --git a/src/modules/PersonalInformation/components/HDO/const.ts b/src/modules/PersonalInformation/components/HDO/const.ts
+index dbf1f94..278bc29 100644
+--- a/src/modules/PersonalInformation/components/HDO/const.ts
++++ b/src/modules/PersonalInformation/components/HDO/const.ts
+@@ -1,56 +1,8 @@
+-import { CategoriesType, CategoryCodes, HDOStateType, HdoCategoriesType } from './types';
+-
+-export const CATEGORIES_DICTIONARY: Record<CategoryCodes, CategoriesType> = {
+-  ИНЫЕ: 'other',
+-  КОНВЕРСИОННЫЕ: 'convers',
+-  СПЕКУЛЯТИВНЫЕ: 'speculative',
+-  ЦЕЛЕВЫЕ: 'targets',
+-};
+-
+-export const OTHER_CATEGORY = 'ИНЫЕ';
+-export const CONVERS_CATEGORY = 'КОНВЕРСИОННЫЕ';
+-export const TARGETS_CATEGORY = 'ЦЕЛЕВЫЕ';
+-export const SPECULATIVE_CATEGORY = 'СПЕКУЛЯТИВНЫЕ';
+-
+-export const OTHER_CATEGORY_BLOCK: HdoCategoriesType = {
+-  businessRelationCode: '',
+-  businessRelationTypeCode: '',
+-  businessRelationCategoryCode: OTHER_CATEGORY,
+-  isChecked: false,
+-};
+-export const CONVERS_CATEGORY_BLOCK: HdoCategoriesType = {
+-  businessRelationCode: '',
+-  businessRelationTypeCode: '',
+-  businessRelationCategoryCode: CONVERS_CATEGORY,
+-  isChecked: false,
+-};
+-export const SPECULATIVE_CATEGORY_BLOCK: HdoCategoriesType = {
+-  businessRelationCode: '',
+-  businessRelationTypeCode: '',
+-  businessRelationCategoryCode: SPECULATIVE_CATEGORY,
+-  isChecked: false,
+-};
+-export const TARGETS_CATEGORY_BLOCK: HdoCategoriesType = {
+-  businessRelationCode: '',
+-  businessRelationTypeCode: '',
+-  businessRelationCategoryCode: TARGETS_CATEGORY,
+-  isChecked: false,
+-};
+-
+-export const CATEGORIES = {
+-  other: OTHER_CATEGORY_BLOCK,
+-  convers: CONVERS_CATEGORY_BLOCK,
+-  speculative: SPECULATIVE_CATEGORY_BLOCK,
+-  targets: TARGETS_CATEGORY_BLOCK,
+-};
++import { HDOStateType } from './types';
+ 
+ export const initHdoState: HDOStateType = {
+-  oldHdoData: CATEGORIES,
+-  newHdoData: CATEGORIES,
+-};
+-
+-export const dictionaryHelper = {
+-  convers: CONVERS_CATEGORY,
++  oldHdoData: {},
++  newHdoData: {},
+ };
+ 
+ export const HDO_ERROR_FIELD_CODES = [
+diff --git a/src/modules/PersonalInformation/components/HDO/helper.ts b/src/modules/PersonalInformation/components/HDO/helper.ts
+index 642cb97..08dbb71 100644
+--- a/src/modules/PersonalInformation/components/HDO/helper.ts
++++ b/src/modules/PersonalInformation/components/HDO/helper.ts
+@@ -1,66 +1,64 @@
+-import { BusinessRelationCategoryType } from 'types/personalData';
++import { HdoSection, HdoSelection, HdoSelections } from './types';
+ 
+-import { CategoriesType, HDOStateType, HdoCategoriesType } from './types';
++export const emptyHdoSelection = (): HdoSelection => ({
++  checked: false,
++  typeCode: '',
++  relationCode: '',
++  other: '',
++});
+ 
+-export const isBusinessCategoryExist = (
+-  category: string,
+-  dictionaries?: BusinessRelationCategoryType[],
+-) => !!dictionaries?.some((item) => item.businessRelationCategoryCode === category);
+-
+-export const stringFormatter = (str: string) => {
+-  if (!str) return '';
+-  return str[0]?.toUpperCase() + str?.slice(1)?.toLowerCase();
++type SavedHdoRelation = {
++  businessRelationCategoryCode: string;
++  businessRelationTypeCode?: string;
++  businessRelationCode?: string;
++  businessRelationOther?: string;
+ };
+ 
+-export const isAllFilled = (state: HDOStateType) => {
+-  const isConversFilled = state.newHdoData.convers.isChecked
+-    ? !!(
+-        state.newHdoData.convers.isChecked &&
+-        state.newHdoData.convers.businessRelationCode &&
+-        state.newHdoData.convers.businessRelationTypeCode
+-      )
+-    : true;
++export const buildHdoSelections = (
++  sections: HdoSection[],
++  saved: SavedHdoRelation[] = [],
++): HdoSelections => {
++  const selections: HdoSelections = {};
+ 
+-  const isTargetsFilled = state.newHdoData.targets.isChecked
+-    ? !!(
+-        state.newHdoData.targets.isChecked &&
+-        state.newHdoData.targets.businessRelationCode &&
+-        state.newHdoData.targets.businessRelationTypeCode
+-      ) ||
+-      !!(
+-        state.newHdoData.targets.isChecked &&
+-        state.newHdoData.targets.businessRelationTypeCode.toUpperCase() === 'ИНОЕ'
+-      )
+-    : true;
++  sections.forEach((section) => {
++    section.categories?.forEach((category) => {
++      const current = saved.find(
++        (item) =>
++          item.businessRelationCategoryCode?.toUpperCase() === category.code.toUpperCase(),
++      );
++      selections[category.code] = current
++        ? {
++            checked: true,
++            typeCode: current.businessRelationTypeCode || '',
++            relationCode: current.businessRelationCode || '',
++            other: current.businessRelationOther || '',
++          }
++        : emptyHdoSelection();
++    });
++  });
+ 
+-  const isSpeculativeFilled = state.newHdoData.speculative.isChecked
+-    ? !!(
+-        state.newHdoData.speculative.isChecked &&
+-        state.newHdoData.speculative.businessRelationTypeCode
+-      )
+-    : true;
++  return selections;
++};
+ 
+-  const isOneOfChecked = [
+-    state.newHdoData.speculative.isChecked,
+-    state.newHdoData.convers.isChecked,
+-    state.newHdoData.targets.isChecked,
+-    state.newHdoData.other.isChecked,
+-  ].some((it) => it);
++export const isHdoIncomplete = (sections: HdoSection[], selections: HdoSelections) => {
++  if (!sections.length) return true;
+ 
+-  return !(isConversFilled && isTargetsFilled && isSpeculativeFilled && isOneOfChecked);
+-};
++  return sections.some((section) => {
++    const checked = (section.categories ?? []).filter(
++      (category) => selections[category.code]?.checked,
++    );
++    if (section.multiValue ? checked.length < 1 : checked.length !== 1) return true;
+ 
+-export const isSameItems = (state: HDOStateType, category: CategoriesType) => {
+-  const oldItem = state.oldHdoData[category];
+-  const newItem = state.newHdoData[category];
+-  return JSON.stringify(oldItem) === JSON.stringify(newItem);
+-};
++    return checked.some((category) => {
++      const value = selections[category.code];
++      const types = category.types ?? [];
++      if (types.length && !value.typeCode) return true;
++
++      const selectedType = types.find((type) => type.code === value.typeCode);
++      if ((selectedType?.relations?.length ?? 0) > 0 && !value.relationCode) return true;
++      if (category.needComment && !value.other.trim()) return true;
+ 
+-export const isHdoItemsDifferent = (obj1: HdoCategoriesType, obj2: HdoCategoriesType): boolean => {
+-  return !(
+-    obj1.businessRelationCategoryCode.toUpperCase() ===
+-      obj2.businessRelationCategoryCode.toUpperCase() &&
+-    obj1.businessRelationTypeCode.toUpperCase() === obj2.businessRelationTypeCode.toUpperCase() &&
+-    obj1.businessRelationCode.toUpperCase() === obj2.businessRelationCode.toUpperCase()
+-  );
++      return false;
++    });
++  });
+ };
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useGetHdoData.ts b/src/modules/PersonalInformation/components/HDO/hooks/useGetHdoData.ts
+index 8157ba9..f195feb 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useGetHdoData.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useGetHdoData.ts
+@@ -1,24 +1,14 @@
+ import { useGetHdoDictionariesQuery } from 'core/api/personalData';
+ 
+-export function useGetHdoData() {
+-  const { data: hdoDictionaries, isLoading: isHdoLoading } = useGetHdoDictionariesQuery();
++import { HdoSection } from '../types';
+ 
+-  const dictionaries = hdoDictionaries?.businessRelationCategory;
+-  const operations = hdoDictionaries?.businessRelation;
+-  const purposes = hdoDictionaries?.businessRelationType;
++const EMPTY_SECTIONS: HdoSection[] = [];
+ 
+-  const mapa = dictionaries?.map((item) => {
+-    const id = item.businessRelationCategoryId;
+-    const currentPurposes = purposes
+-      ?.filter((element) => element.businessRelationCategoryId === id)
+-      .map((item) => {
+-        const items = operations?.filter(
+-          (op) => op.businessRelationTypeId === item.businessRelationTypeId,
+-        );
+-        return { ...item, categories: items };
+-      });
+-    return { id, currentPurposes, code: item.businessRelationCategoryCode };
+-  });
++export function useGetHdoData() {
++  const { data: hdoDictionaries, isLoading: isHdoLoading } = useGetHdoDictionariesQuery();
+ 
+-  return { mapa, isHdoLoading, dictionaries };
++  return {
++    sections: hdoDictionaries?.businessRelationDictionary ?? EMPTY_SECTIONS,
++    isHdoLoading,
++  };
+ }
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+index 19549b8..e078baf 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+@@ -2,100 +2,25 @@ import { useEffect } from 'react';
+ 
+ import { BusinessRelationsType, DraftProfileResponse } from 'types/investmentProfile';
+ 
+-import { CONVERS_CATEGORY, OTHER_CATEGORY, SPECULATIVE_CATEGORY, TARGETS_CATEGORY } from '../const';
+-import { HDOStateType, HdoBusinessCategories } from '../types';
++import { buildHdoSelections } from '../helper';
++import { HDOStateType, HdoSection } from '../types';
+ 
+ export function useGetInitialHdoData2(
++  sections: HdoSection[],
+   businessRelations: BusinessRelationsType[],
+   formDraft: DraftProfileResponse | undefined,
+   isFormDraftError: boolean,
+   setState: React.Dispatch<Partial<HDOStateType>>,
+ ) {
+   useEffect(() => {
+-    if (!formDraft || isFormDraftError) {
+-      const dataHdo = businessRelations;
+-      const otherHdo = dataHdo.find((it) => it.businessRelationCategoryCode === OTHER_CATEGORY);
+-      const converseHdo = dataHdo.find(
+-        (it) => it.businessRelationCategoryCode === CONVERS_CATEGORY,
+-      );
+-      const targetsHdo = dataHdo.find((it) => it.businessRelationCategoryCode === TARGETS_CATEGORY);
+-      const speculativeHdo = dataHdo.find(
+-        (it) => it.businessRelationCategoryCode === SPECULATIVE_CATEGORY,
+-      );
++    if (!sections.length) return;
+ 
+-      const hdoData: HdoBusinessCategories = {
+-        other: {
+-          businessRelationCategoryCode: OTHER_CATEGORY,
+-          businessRelationTypeCode: '',
+-          businessRelationCode: '',
+-          isChecked: !!otherHdo?.businessRelationCategoryCode,
+-        },
+-        convers: {
+-          businessRelationCategoryCode: CONVERS_CATEGORY,
+-          businessRelationTypeCode: converseHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: converseHdo?.businessRelationCode || '',
+-          isChecked: !!converseHdo?.businessRelationCategoryCode,
+-        },
+-        speculative: {
+-          businessRelationCategoryCode: SPECULATIVE_CATEGORY,
+-          businessRelationTypeCode: speculativeHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: speculativeHdo?.businessRelationCode || '',
+-          isChecked: !!speculativeHdo?.businessRelationCategoryCode,
+-        },
+-        targets: {
+-          businessRelationCategoryCode: TARGETS_CATEGORY,
+-          businessRelationTypeCode: targetsHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: targetsHdo?.businessRelationCode || '',
+-          isChecked: !!targetsHdo?.businessRelationCategoryCode,
+-        },
+-      };
+-      setState({
+-        newHdoData: hdoData,
+-        oldHdoData: hdoData,
+-      });
+-    }
++    const saved =
++      formDraft && !isFormDraftError ? formDraft.personBusinessRelation : businessRelations;
+ 
+-    if (formDraft) {
+-      const dataHdo = formDraft.personBusinessRelation;
+-      const converseHdo = dataHdo.find(
+-        (it) => it.businessRelationCategoryCode === CONVERS_CATEGORY,
+-      );
+-      const targetsHdo = dataHdo.find((it) => it.businessRelationCategoryCode === TARGETS_CATEGORY);
+-      const speculativeHdo = dataHdo.find(
+-        (it) => it.businessRelationCategoryCode === SPECULATIVE_CATEGORY,
+-      );
+-      const otherHdo = dataHdo.find((it) => it.businessRelationCategoryCode === OTHER_CATEGORY);
+-
+-      const hdoData: HdoBusinessCategories = {
+-        other: {
+-          businessRelationCategoryCode: OTHER_CATEGORY,
+-          businessRelationTypeCode: '',
+-          businessRelationCode: '',
+-          isChecked: !!otherHdo,
+-        },
+-        convers: {
+-          businessRelationCategoryCode: CONVERS_CATEGORY,
+-          businessRelationTypeCode: converseHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: converseHdo?.businessRelationCode || '',
+-          isChecked: !!converseHdo?.businessRelationTypeCode,
+-        },
+-        speculative: {
+-          businessRelationCategoryCode: SPECULATIVE_CATEGORY,
+-          businessRelationTypeCode: speculativeHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: speculativeHdo?.businessRelationCode || '',
+-          isChecked: !!speculativeHdo?.businessRelationTypeCode,
+-        },
+-        targets: {
+-          businessRelationCategoryCode: TARGETS_CATEGORY,
+-          businessRelationTypeCode: targetsHdo?.businessRelationTypeCode || '',
+-          businessRelationCode: targetsHdo?.businessRelationCode || '',
+-          isChecked: !!targetsHdo?.businessRelationTypeCode,
+-        },
+-      };
+-      setState({
+-        newHdoData: hdoData,
+-        oldHdoData: hdoData,
+-      });
+-    }
+-  }, [businessRelations, formDraft, isFormDraftError, setState]);
++    setState({
++      newHdoData: buildHdoSelections(sections, saved),
++      oldHdoData: buildHdoSelections(sections, saved),
++    });
++  }, [businessRelations, formDraft, isFormDraftError, sections, setState]);
+ }
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+index 0775252..7806c31 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+@@ -19,8 +19,7 @@ import {
+ } from 'modules/PersonalInformation/helper';
+ import { PersonalSectorsType } from 'modules/PersonalInformation/types';
+ 
+-import { isHdoItemsDifferent, isSameItems } from '../helper';
+-import { CategoryCodes, HDOStateType, HdoCategoriesType, RequestBusinessDataType } from '../types';
++import { HDOStateType, RequestBusinessDataType } from '../types';
+ 
+ export function useSaveHdoData(
+   requestGuid: string,
+@@ -51,89 +50,33 @@ export function useSaveHdoData(
+ 
+   const saveData = useCallback(async () => {
+     const { oldHdoData, newHdoData } = state;
+-
+-    const isConversDataChanged = isHdoItemsDifferent(oldHdoData.convers, newHdoData.convers);
+-    const conversProps: RequestBusinessDataType = {
+-      request_Guid: requestGuid,
+-      action: isConversDataChanged ? 'U' : 'I',
+-      businessRelationCategoryCode:
+-        newHdoData.convers.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+-      businessRelationTypeCode: newHdoData.convers.businessRelationTypeCode.toUpperCase(),
+-      businessRelationCode: newHdoData.convers.businessRelationCode.toUpperCase(),
+-    };
+-
+-    const isSpeculativeDataChanged = isHdoItemsDifferent(
+-      oldHdoData.speculative,
+-      newHdoData.speculative,
+-    );
+-    const speculativeProps: RequestBusinessDataType = {
+-      request_Guid: requestGuid,
+-      action: isSpeculativeDataChanged ? 'U' : 'I',
+-      businessRelationCategoryCode:
+-        newHdoData.speculative.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+-      businessRelationTypeCode: newHdoData.speculative.businessRelationTypeCode.toUpperCase(),
+-    };
+-
+-    const isTargetsDataChanged = isHdoItemsDifferent(oldHdoData.targets, newHdoData.targets);
+-    const targetsProps: RequestBusinessDataType = {
+-      request_Guid: requestGuid,
+-      action: isTargetsDataChanged ? 'U' : 'I',
+-      businessRelationCategoryCode:
+-        newHdoData.targets.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+-      businessRelationTypeCode: newHdoData.targets.businessRelationTypeCode.toUpperCase(),
+-      businessRelationCode: newHdoData.targets.businessRelationCode.toUpperCase(),
+-    };
+-
+-    const otherProps: RequestBusinessDataType = {
+-      request_Guid: requestGuid,
+-      action: oldHdoData.other.isChecked ? 'U' : 'I',
+-      businessRelationCategoryCode:
+-        newHdoData.other.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+-    };
++    const codes = new Set([...Object.keys(oldHdoData), ...Object.keys(newHdoData)]);
+ 
+     try {
+       throwIfPersonalDataResponseHasError(await savePersonData({ requestGuid }).unwrap());
+ 
+-      const saveIfChecked = async (
+-        isChecked: boolean,
+-        newProps: RequestBusinessDataType,
+-        oldProps: HdoCategoriesType,
+-        skip?: boolean,
+-      ) => {
+-        if (skip) return;
+-        if (isChecked) {
+-          throwIfPersonalDataResponseHasError(await saveBusinessRelations(newProps).unwrap());
+-        } else if (oldProps.isChecked) {
+-          throwIfPersonalDataResponseHasError(
+-            await saveBusinessRelations({ ...newProps, action: 'D' }).unwrap(),
+-          );
+-        }
+-      };
+-
+-      await saveIfChecked(
+-        newHdoData.convers.isChecked,
+-        conversProps,
+-        oldHdoData.convers,
+-        isSameItems(state, 'convers'),
+-      );
+-      await saveIfChecked(
+-        newHdoData.speculative.isChecked,
+-        speculativeProps,
+-        oldHdoData.speculative,
+-        isSameItems(state, 'speculative'),
+-      );
+-      await saveIfChecked(
+-        newHdoData.targets.isChecked,
+-        targetsProps,
+-        oldHdoData.targets,
+-        isSameItems(state, 'targets'),
+-      );
+-      await saveIfChecked(
+-        newHdoData.other.isChecked,
+-        otherProps,
+-        oldHdoData.other,
+-        isSameItems(state, 'other'),
+-      );
++      for (const code of codes) {
++        const prev = oldHdoData[code];
++        const next = newHdoData[code];
++        const wasChecked = !!prev?.checked;
++        const isChecked = !!next?.checked;
++
++        if (!wasChecked && !isChecked) continue;
++        if (wasChecked && isChecked && JSON.stringify(prev) === JSON.stringify(next)) continue;
++
++        const source = next ?? prev;
++        const body: RequestBusinessDataType = {
++          request_Guid: requestGuid,
++          action: !isChecked ? 'D' : wasChecked ? 'U' : 'I',
++          businessRelationCategoryCode: code,
++        };
++
++        if (source.typeCode) body.businessRelationTypeCode = source.typeCode;
++        if (source.relationCode) body.businessRelationCode = source.relationCode;
++        if (source.other) body.businessRelationOther = source.other;
++
++        throwIfPersonalDataResponseHasError(await saveBusinessRelations(body).unwrap());
++      }
+ 
+       const errors = await checkForm({ requestGuid }).unwrap();
+       throwIfPersonalDataResponseHasError(await saveFormDraft({ requestGuid }).unwrap());
+diff --git a/src/modules/PersonalInformation/components/HDO/types.ts b/src/modules/PersonalInformation/components/HDO/types.ts
+index 1d501ea..d03bd6a 100644
+--- a/src/modules/PersonalInformation/components/HDO/types.ts
++++ b/src/modules/PersonalInformation/components/HDO/types.ts
+@@ -17,39 +17,58 @@ export type HDOProps = {
+   sectorErrorsFromCheck: RequestErrorList[];
+ };
+ 
++export type HdoSelection = {
++  checked: boolean;
++  typeCode: string;
++  relationCode: string;
++  other: string;
++};
++
++export type HdoSelections = Record<string, HdoSelection>;
++
+ export type HDOStateType = {
+-  oldHdoData: HdoBusinessCategories;
+-  newHdoData: HdoBusinessCategories;
++  oldHdoData: HdoSelections;
++  newHdoData: HdoSelections;
+ };
+ 
+-export type HDOType = {
+-  categories: HdoCategoriesType[];
++export type HdoRelation = {
++  code: string;
++  name: string;
+ };
+ 
+-export type HdoCategoriesType = {
+-  businessRelationCategoryCode: CategoryCodes;
+-  businessRelationTypeCode: string;
+-  businessRelationCode: string;
+-  isChecked: boolean;
++export type HdoType = {
++  code: string;
++  name: string;
++  childName?: string;
++  relations?: HdoRelation[];
+ };
+ 
+-export type CategoryCodes = 'ИНЫЕ' | 'КОНВЕРСИОННЫЕ' | 'СПЕКУЛЯТИВНЫЕ' | 'ЦЕЛЕВЫЕ';
++export type HdoCategory = {
++  code: string;
++  name: string;
++  needComment: boolean;
++  childName?: string;
++  types?: HdoType[];
++};
+ 
+-export type HdoBusinessCategories = {
+-  other: HdoCategoriesType;
+-  convers: HdoCategoriesType;
+-  speculative: HdoCategoriesType;
+-  targets: HdoCategoriesType;
++export type HdoSection = {
++  code: string;
++  name: string;
++  multiValue: boolean;
++  categories: HdoCategory[];
+ };
+ 
+-export type CategoriesType = keyof HdoBusinessCategories;
++export type HdoDictionaryResponse = {
++  businessRelationDictionary: HdoSection[];
++};
+ 
+ export type RequestBusinessDataType = {
+   request_Guid: string;
+   action: string;
+-  businessRelationCategoryCode: CategoryCodes;
++  businessRelationCategoryCode: string;
+   businessRelationTypeCode?: string;
+   businessRelationCode?: string;
++  businessRelationOther?: string;
+ };
+ 
+ export type RequestSrcDataType = {
+diff --git a/src/types/investmentProfile/responses.ts b/src/types/investmentProfile/responses.ts
+index 2dde828..4bc0b95 100644
+--- a/src/types/investmentProfile/responses.ts
++++ b/src/types/investmentProfile/responses.ts
+@@ -139,6 +139,7 @@ export type BusinessRelationsType = {
+   businessRelationCategoryId: number;
+   businessRelationTypeCode?: string;
+   businessRelationCode?: string;
++  businessRelationOther?: string;
+ };
+ 
+ export type DraftProfileResponse = {
+@@ -160,6 +161,7 @@ export type BusinessCategoryType = {
+   businessRelationCategoryCode: string;
+   businessRelationTypeCode?: string;
+   businessRelationCode?: string;
++  businessRelationOther?: string;
+ };
+ 
+ export type PersonCRSDataType = {
