@@ -1,0 +1,101 @@
+import { useEffect } from 'react';
+
+import { BusinessRelationsType, DraftProfileResponse } from 'types/investmentProfile';
+
+import { CONVERS_CATEGORY, OTHER_CATEGORY, SPECULATIVE_CATEGORY, TARGETS_CATEGORY } from '../const';
+import { HDOStateType, HdoBusinessCategories } from '../types';
+
+export function useGetInitialHdoData2(
+  businessRelations: BusinessRelationsType[],
+  formDraft: DraftProfileResponse | undefined,
+  isFormDraftError: boolean,
+  setState: React.Dispatch<Partial<HDOStateType>>,
+) {
+  useEffect(() => {
+    if (!formDraft || isFormDraftError) {
+      const dataHdo = businessRelations;
+      const otherHdo = dataHdo.find((it) => it.businessRelationCategoryCode === OTHER_CATEGORY);
+      const converseHdo = dataHdo.find(
+        (it) => it.businessRelationCategoryCode === CONVERS_CATEGORY,
+      );
+      const targetsHdo = dataHdo.find((it) => it.businessRelationCategoryCode === TARGETS_CATEGORY);
+      const speculativeHdo = dataHdo.find(
+        (it) => it.businessRelationCategoryCode === SPECULATIVE_CATEGORY,
+      );
+
+      const hdoData: HdoBusinessCategories = {
+        other: {
+          businessRelationCategoryCode: OTHER_CATEGORY,
+          businessRelationTypeCode: '',
+          businessRelationCode: '',
+          isChecked: !!otherHdo?.businessRelationCategoryCode,
+        },
+        convers: {
+          businessRelationCategoryCode: CONVERS_CATEGORY,
+          businessRelationTypeCode: converseHdo?.businessRelationTypeCode || '',
+          businessRelationCode: converseHdo?.businessRelationCode || '',
+          isChecked: !!converseHdo?.businessRelationCategoryCode,
+        },
+        speculative: {
+          businessRelationCategoryCode: SPECULATIVE_CATEGORY,
+          businessRelationTypeCode: speculativeHdo?.businessRelationTypeCode || '',
+          businessRelationCode: speculativeHdo?.businessRelationCode || '',
+          isChecked: !!speculativeHdo?.businessRelationCategoryCode,
+        },
+        targets: {
+          businessRelationCategoryCode: TARGETS_CATEGORY,
+          businessRelationTypeCode: targetsHdo?.businessRelationTypeCode || '',
+          businessRelationCode: targetsHdo?.businessRelationCode || '',
+          isChecked: !!targetsHdo?.businessRelationCategoryCode,
+        },
+      };
+      setState({
+        newHdoData: hdoData,
+        oldHdoData: hdoData,
+      });
+    }
+
+    if (formDraft) {
+      const dataHdo = formDraft.personBusinessRelation;
+      const converseHdo = dataHdo.find(
+        (it) => it.businessRelationCategoryCode === CONVERS_CATEGORY,
+      );
+      const targetsHdo = dataHdo.find((it) => it.businessRelationCategoryCode === TARGETS_CATEGORY);
+      const speculativeHdo = dataHdo.find(
+        (it) => it.businessRelationCategoryCode === SPECULATIVE_CATEGORY,
+      );
+      const otherHdo = dataHdo.find((it) => it.businessRelationCategoryCode === OTHER_CATEGORY);
+
+      const hdoData: HdoBusinessCategories = {
+        other: {
+          businessRelationCategoryCode: OTHER_CATEGORY,
+          businessRelationTypeCode: '',
+          businessRelationCode: '',
+          isChecked: !!otherHdo,
+        },
+        convers: {
+          businessRelationCategoryCode: CONVERS_CATEGORY,
+          businessRelationTypeCode: converseHdo?.businessRelationTypeCode || '',
+          businessRelationCode: converseHdo?.businessRelationCode || '',
+          isChecked: !!converseHdo?.businessRelationTypeCode,
+        },
+        speculative: {
+          businessRelationCategoryCode: SPECULATIVE_CATEGORY,
+          businessRelationTypeCode: speculativeHdo?.businessRelationTypeCode || '',
+          businessRelationCode: speculativeHdo?.businessRelationCode || '',
+          isChecked: !!speculativeHdo?.businessRelationTypeCode,
+        },
+        targets: {
+          businessRelationCategoryCode: TARGETS_CATEGORY,
+          businessRelationTypeCode: targetsHdo?.businessRelationTypeCode || '',
+          businessRelationCode: targetsHdo?.businessRelationCode || '',
+          isChecked: !!targetsHdo?.businessRelationTypeCode,
+        },
+      };
+      setState({
+        newHdoData: hdoData,
+        oldHdoData: hdoData,
+      });
+    }
+  }, [businessRelations, formDraft, isFormDraftError, setState]);
+}
