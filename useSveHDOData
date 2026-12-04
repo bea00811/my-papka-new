@@ -1,0 +1,171 @@
+import { Dispatch, SetStateAction, useCallback } from 'react';
+
+import { useSnackbars } from '@aurora/components';
+import { MSG_CANT_SAVE_CHANGES } from 'const/messages';
+
+import {
+  useCancelFormDraftMutation,
+  useLazyCheckFormQuery,
+  useSaveFormBusinessRelationsMutation,
+  useSaveFormDraftMutation,
+  useSaveFormPersonDataMutation,
+} from 'core/api/personalData';
+
+import {
+  changeCurrentSectorStatus,
+  getPersonalDataErrorMessage,
+  getSectorsWithErrors,
+  throwIfPersonalDataResponseHasError,
+} from 'modules/PersonalInformation/helper';
+import { PersonalSectorsType } from 'modules/PersonalInformation/types';
+
+import { isHdoItemsDifferent, isSameItems } from '../helper';
+import { CategoryCodes, HDOStateType, HdoCategoriesType, RequestBusinessDataType } from '../types';
+
+export function useSaveHdoData(
+  requestGuid: string,
+  personalSectors: PersonalSectorsType,
+  setPersonalSectors: Dispatch<SetStateAction<PersonalSectorsType | undefined>>,
+  goBack: () => void,
+  state: HDOStateType,
+) {
+  const { snackbarTopAlert } = useSnackbars();
+  const [cancelForm] = useCancelFormDraftMutation();
+  const [saveBusinessRelations, { isLoading: isSaveBusinessRelationsLoading }] =
+    useSaveFormBusinessRelationsMutation();
+  const [saveFormDraft, { isLoading: isSaveFormDraftLoading }] = useSaveFormDraftMutation();
+  const [checkForm, { isLoading: isCheckFormLoading }] = useLazyCheckFormQuery();
+  const [savePersonData, { isLoading: isSavePersonDataLoading }] = useSaveFormPersonDataMutation();
+
+  const showSaveError = useCallback(
+    (error: unknown) => {
+      const label = getPersonalDataErrorMessage(error) ?? MSG_CANT_SAVE_CHANGES;
+      snackbarTopAlert?.show({
+        autoClose: 3000,
+        label,
+        variant: 'primary',
+      });
+    },
+    [snackbarTopAlert],
+  );
+
+  const saveData = useCallback(async () => {
+    const { oldHdoData, newHdoData } = state;
+
+    const isConversDataChanged = isHdoItemsDifferent(oldHdoData.convers, newHdoData.convers);
+    const conversProps: RequestBusinessDataType = {
+      request_Guid: requestGuid,
+      action: isConversDataChanged ? 'U' : 'I',
+      businessRelationCategoryCode:
+        newHdoData.convers.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+      businessRelationTypeCode: newHdoData.convers.businessRelationTypeCode.toUpperCase(),
+      businessRelationCode: newHdoData.convers.businessRelationCode.toUpperCase(),
+    };
+
+    const isSpeculativeDataChanged = isHdoItemsDifferent(
+      oldHdoData.speculative,
+      newHdoData.speculative,
+    );
+    const speculativeProps: RequestBusinessDataType = {
+      request_Guid: requestGuid,
+      action: isSpeculativeDataChanged ? 'U' : 'I',
+      businessRelationCategoryCode:
+        newHdoData.speculative.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+      businessRelationTypeCode: newHdoData.speculative.businessRelationTypeCode.toUpperCase(),
+    };
+
+    const isTargetsDataChanged = isHdoItemsDifferent(oldHdoData.targets, newHdoData.targets);
+    const targetsProps: RequestBusinessDataType = {
+      request_Guid: requestGuid,
+      action: isTargetsDataChanged ? 'U' : 'I',
+      businessRelationCategoryCode:
+        newHdoData.targets.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+      businessRelationTypeCode: newHdoData.targets.businessRelationTypeCode.toUpperCase(),
+      businessRelationCode: newHdoData.targets.businessRelationCode.toUpperCase(),
+    };
+
+    const otherProps: RequestBusinessDataType = {
+      request_Guid: requestGuid,
+      action: oldHdoData.other.isChecked ? 'U' : 'I',
+      businessRelationCategoryCode:
+        newHdoData.other.businessRelationCategoryCode.toUpperCase() as CategoryCodes,
+    };
+
+    try {
+      throwIfPersonalDataResponseHasError(await savePersonData({ requestGuid }).unwrap());
+
+      const saveIfChecked = async (
+        isChecked: boolean,
+        newProps: RequestBusinessDataType,
+        oldProps: HdoCategoriesType,
+        skip?: boolean,
+      ) => {
+        if (skip) return;
+        if (isChecked) {
+          throwIfPersonalDataResponseHasError(await saveBusinessRelations(newProps).unwrap());
+        } else if (oldProps.isChecked) {
+          throwIfPersonalDataResponseHasError(
+            await saveBusinessRelations({ ...newProps, action: 'D' }).unwrap(),
+          );
+        }
+      };
+
+      await saveIfChecked(
+        newHdoData.convers.isChecked,
+        conversProps,
+        oldHdoData.convers,
+        isSameItems(state, 'convers'),
+      );
+      await saveIfChecked(
+        newHdoData.speculative.isChecked,
+        speculativeProps,
+        oldHdoData.speculative,
+        isSameItems(state, 'speculative'),
+      );
+      await saveIfChecked(
+        newHdoData.targets.isChecked,
+        targetsProps,
+        oldHdoData.targets,
+        isSameItems(state, 'targets'),
+      );
+      await saveIfChecked(
+        newHdoData.other.isChecked,
+        otherProps,
+        oldHdoData.other,
+        isSameItems(state, 'other'),
+      );
+
+      const errors = await checkForm({ requestGuid }).unwrap();
+      throwIfPersonalDataResponseHasError(await saveFormDraft({ requestGuid }).unwrap());
+
+      const sectorsWithErrors = getSectorsWithErrors(errors, personalSectors);
+      const updatedSectors = changeCurrentSectorStatus(sectorsWithErrors, 'Relationships');
+      setPersonalSectors(updatedSectors);
+      goBack();
+    } catch (error) {
+      showSaveError(error);
+      await cancelForm({ requestGuid });
+    }
+  }, [
+    requestGuid,
+    state,
+    personalSectors,
+    savePersonData,
+    checkForm,
+    saveFormDraft,
+    setPersonalSectors,
+    goBack,
+    saveBusinessRelations,
+    cancelForm,
+    showSaveError,
+  ]);
+
+  return {
+    saveData,
+    isSaving:
+      isSaveBusinessRelationsLoading ||
+      isSaveFormDraftLoading ||
+      isSavePersonDataLoading ||
+      isCheckFormLoading,
+  };
+}
