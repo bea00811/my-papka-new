@@ -1,0 +1,24 @@
+import { useGetHdoDictionariesQuery } from 'core/api/personalData';
+
+export function useGetHdoData() {
+  const { data: hdoDictionaries, isLoading: isHdoLoading } = useGetHdoDictionariesQuery();
+
+  const dictionaries = hdoDictionaries?.businessRelationCategory;
+  const operations = hdoDictionaries?.businessRelation;
+  const purposes = hdoDictionaries?.businessRelationType;
+
+  const mapa = dictionaries?.map((item) => {
+    const id = item.businessRelationCategoryId;
+    const currentPurposes = purposes
+      ?.filter((element) => element.businessRelationCategoryId === id)
+      .map((item) => {
+        const items = operations?.filter(
+          (op) => op.businessRelationTypeId === item.businessRelationTypeId,
+        );
+        return { ...item, categories: items };
+      });
+    return { id, currentPurposes, code: item.businessRelationCategoryCode };
+  });
+
+  return { mapa, isHdoLoading, dictionaries };
+}
