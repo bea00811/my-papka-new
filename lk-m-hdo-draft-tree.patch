@@ -1,0 +1,136 @@
+diff --git a/src/core/api/personalData.ts b/src/core/api/personalData.ts
+index 0e93062..1c23ee1 100644
+--- a/src/core/api/personalData.ts
++++ b/src/core/api/personalData.ts
+@@ -260,11 +260,15 @@ export const personalDataApi = apiUnionEntryPoint.injectEndpoints({
+       }),
+     }),
+ 
+-    getFormDraftData: builder.query<DraftProfileResponse, PersonalDataRequest>({
+-      query: ({ requestGuid }) => ({
++    getFormDraftData: builder.query<
++      DraftProfileResponse,
++      PersonalDataRequest & { datasets?: string }
++    >({
++      query: ({ requestGuid, datasets }) => ({
+         url: API_CREATE_FORM_DRAFT,
+         params: {
+           request_Guid: requestGuid,
++          ...(datasets && { datasets }),
+         },
+       }),
+     }),
+diff --git a/src/types/investmentProfile/responses.ts b/src/types/investmentProfile/responses.ts
+index 4bc0b95..3bf6c5f 100644
+--- a/src/types/investmentProfile/responses.ts
++++ b/src/types/investmentProfile/responses.ts
+@@ -144,7 +144,20 @@ export type BusinessRelationsType = {
+ 
+ export type DraftProfileResponse = {
+   personData: DraftPersonDataType[];
+-  personBusinessRelation: BusinessCategoryType[];
++  personBusinessRelation?: BusinessCategoryType[];
++  personBusinessRelationTree?: DraftBusinessRelationSection[];
++};
++
++export type DraftBusinessRelationSection = {
++  code: string;
++  categories?: DraftBusinessRelationCategory[];
++};
++
++// Backend may send nested lists as JSON strings; keys inside such strings are not camelized.
++export type DraftBusinessRelationCategory = {
++  code: string;
++  comment?: string;
++  types?: unknown;
+ };
+ 
+ export type DraftPersonDataType = {
+diff --git a/src/modules/PersonalInformation/components/HDO/HDO.tsx b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+index 2eff713..ca46c61 100644
+--- a/src/modules/PersonalInformation/components/HDO/HDO.tsx
++++ b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+@@ -102,10 +102,9 @@ const HDO2: FC<HDOProps> = ({
+   }, [isFormDraftLoading, isHdoLoading, snackbarErrors, snackbarTopAlert]);
+ 
+   useEffect(() => {
+-    if (personalSectors.Relationships === 'changed') {
+-      getFormDraft({ requestGuid });
+-    }
+-  }, [getFormDraft, personalSectors.Relationships, requestGuid]);
++    if (!requestGuid) return;
++    getFormDraft({ requestGuid, datasets: 'PersonData,PersonBusinessRelationTree' });
++  }, [getFormDraft, requestGuid]);
+ 
+   const { saveData, isSaving } = useSaveHdoData(
+     requestGuid,
+diff --git a/src/modules/PersonalInformation/components/HDO/helper.ts b/src/modules/PersonalInformation/components/HDO/helper.ts
+index 7f1ce21..26c70ea 100644
+--- a/src/modules/PersonalInformation/components/HDO/helper.ts
++++ b/src/modules/PersonalInformation/components/HDO/helper.ts
+@@ -1,3 +1,5 @@
++import { DraftBusinessRelationSection } from 'types/investmentProfile';
++
+ import { HdoSection, HdoSelection, HdoSelections } from './types';
+ 
+ export const emptyHdoSelection = (): HdoSelection => ({
+@@ -14,6 +16,35 @@ type SavedHdoRelation = {
+   businessRelationOther?: string;
+ };
+ 
++type TreeNode = Record<string, unknown>;
++
++const asList = (value: unknown): TreeNode[] => {
++  if (Array.isArray(value)) return value;
++  if (typeof value !== 'string' || !value) return [];
++  try {
++    const parsed = JSON.parse(value);
++    return Array.isArray(parsed) ? parsed : [];
++  } catch {
++    return [];
++  }
++};
++
++const readCode = (node?: TreeNode) => String(node?.code ?? node?.Code ?? '');
++
++export const flattenHdoTree = (tree: DraftBusinessRelationSection[]): SavedHdoRelation[] =>
++  tree.flatMap((section) =>
++    (section.categories ?? []).map((category) => {
++      const type = asList(category.types)[0];
++      const relation = asList(type?.relations ?? type?.Relations)[0];
++      return {
++        businessRelationCategoryCode: category.code,
++        businessRelationTypeCode: readCode(type),
++        businessRelationCode: readCode(relation),
++        businessRelationOther: category.comment || '',
++      };
++    }),
++  );
++
+ export const buildHdoSelections = (
+   sections: HdoSection[],
+   saved: SavedHdoRelation[] = [],
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+index e078baf..3ff0801 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+@@ -2,7 +2,7 @@ import { useEffect } from 'react';
+ 
+ import { BusinessRelationsType, DraftProfileResponse } from 'types/investmentProfile';
+ 
+-import { buildHdoSelections } from '../helper';
++import { buildHdoSelections, flattenHdoTree } from '../helper';
+ import { HDOStateType, HdoSection } from '../types';
+ 
+ export function useGetInitialHdoData2(
+@@ -16,7 +16,9 @@ export function useGetInitialHdoData2(
+     if (!sections.length) return;
+ 
+     const saved =
+-      formDraft && !isFormDraftError ? formDraft.personBusinessRelation : businessRelations;
++      formDraft && !isFormDraftError
++        ? flattenHdoTree(formDraft.personBusinessRelationTree ?? [])
++        : businessRelations;
+ 
+     setState({
+       newHdoData: buildHdoSelections(sections, saved),
