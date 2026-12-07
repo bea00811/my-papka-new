@@ -1,0 +1,13 @@
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+index 7806c31..42f8400 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+@@ -50,7 +50,7 @@ export function useSaveHdoData(
+ 
+   const saveData = useCallback(async () => {
+     const { oldHdoData, newHdoData } = state;
+-    const codes = new Set([...Object.keys(oldHdoData), ...Object.keys(newHdoData)]);
++    const codes = Object.keys({ ...oldHdoData, ...newHdoData });
+ 
+     try {
+       throwIfPersonalDataResponseHasError(await savePersonData({ requestGuid }).unwrap());
