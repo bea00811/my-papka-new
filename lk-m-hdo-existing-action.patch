@@ -1,0 +1,108 @@
+diff --git a/src/modules/PersonalInformation/components/HDO/HDO.tsx b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+index 2eff713..882619c 100644
+--- a/src/modules/PersonalInformation/components/HDO/HDO.tsx
++++ b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+@@ -102,10 +102,9 @@ const HDO2: FC<HDOProps> = ({
+   }, [isFormDraftLoading, isHdoLoading, snackbarErrors, snackbarTopAlert]);
+ 
+   useEffect(() => {
+-    if (personalSectors.Relationships === 'changed') {
+-      getFormDraft({ requestGuid });
+-    }
+-  }, [getFormDraft, personalSectors.Relationships, requestGuid]);
++    if (!requestGuid) return;
++    getFormDraft({ requestGuid });
++  }, [getFormDraft, requestGuid]);
+ 
+   const { saveData, isSaving } = useSaveHdoData(
+     requestGuid,
+diff --git a/src/modules/PersonalInformation/components/HDO/helper.ts b/src/modules/PersonalInformation/components/HDO/helper.ts
+index 7f1ce21..4cc82e8 100644
+--- a/src/modules/PersonalInformation/components/HDO/helper.ts
++++ b/src/modules/PersonalInformation/components/HDO/helper.ts
+@@ -14,6 +14,30 @@ type SavedHdoRelation = {
+   businessRelationOther?: string;
+ };
+ 
++const OLD_CATEGORY_CODES: Record<string, string> = {
++  ИНЫЕ: 'HDO_OTHER',
++  КОНВЕРСИОННЫЕ: 'HDO_CONVERSION',
++  ЦЕЛЕВЫЕ: 'HDO_TARGET',
++  СПЕКУЛЯТИВНЫЕ: 'HDO_MARKET',
++};
++
++const sameCode = (left?: string, right?: string) =>
++  !!left && !!right && left.toUpperCase() === right.toUpperCase();
++
++const resolveCode = (items: { code: string; name: string }[] | undefined, savedCode?: string) => {
++  if (!savedCode || !items?.length) return '';
++  const byCode = items.find((item) => sameCode(item.code, savedCode));
++  if (byCode) return byCode.code;
++  return items.find((item) => sameCode(item.name, savedCode))?.code || '';
++};
++
++const findSavedCategory = (categoryCode: string, saved: SavedHdoRelation[]) =>
++  saved.find((item) => {
++    const savedCode = item.businessRelationCategoryCode;
++    if (sameCode(savedCode, categoryCode)) return true;
++    return sameCode(OLD_CATEGORY_CODES[savedCode?.toUpperCase()], categoryCode);
++  });
++
+ export const buildHdoSelections = (
+   sections: HdoSection[],
+   saved: SavedHdoRelation[] = [],
+@@ -22,23 +46,26 @@ export const buildHdoSelections = (
+ 
+   sections.forEach((section) => {
+     section.categories?.forEach((category) => {
+-      const current = saved.find(
+-        (item) =>
+-          item.businessRelationCategoryCode?.toUpperCase() === category.code.toUpperCase(),
+-      );
+-      selections[category.code] = current
+-        ? {
+-            checked: true,
+-            typeCode: current.businessRelationTypeCode || '',
+-            relationCode: current.businessRelationCode || '',
+-            other: current.businessRelationOther || '',
+-          }
+-        : emptyHdoSelection();
++      const current = findSavedCategory(category.code, saved);
++      if (!current) {
++        selections[category.code] = emptyHdoSelection();
++        return;
++      }
++
++      const typeCode = resolveCode(category.types, current.businessRelationTypeCode);
++      const selectedType = category.types?.find((type) => type.code === typeCode);
++      selections[category.code] = {
++        checked: true,
++        typeCode,
++        relationCode: resolveCode(selectedType?.relations, current.businessRelationCode),
++        other: current.businessRelationOther || '',
++      };
+     });
+   });
+ 
+   return selections;
+ };
++
+ export const isHdoIncomplete = (sections: HdoSection[], selections: HdoSelections) => {
+   if (!sections.length) return true;
+ 
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+index e078baf..92efa5e 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+@@ -15,8 +15,9 @@ export function useGetInitialHdoData2(
+   useEffect(() => {
+     if (!sections.length) return;
+ 
+-    const saved =
+-      formDraft && !isFormDraftError ? formDraft.personBusinessRelation : businessRelations;
++    const draftRelations =
++      formDraft && !isFormDraftError ? formDraft.personBusinessRelation : undefined;
++    const saved = draftRelations?.length ? draftRelations : businessRelations;
+ 
+     setState({
+       newHdoData: buildHdoSelections(sections, saved),
