@@ -1,0 +1,60 @@
+diff --git a/src/modules/PersonalInformation/PersonalInformation.tsx b/src/modules/PersonalInformation/PersonalInformation.tsx
+index 73aa7be..024b6c2 100644
+--- a/src/modules/PersonalInformation/PersonalInformation.tsx
++++ b/src/modules/PersonalInformation/PersonalInformation.tsx
+@@ -102,7 +102,6 @@ const PersonalInformation = () => {
+   const [firstEnter, setFirstEnter] = useState(false);
+   const [isSaveLoading, setIsSaveLoading] = useState(false);
+   //const [crcCode, setCrcCode] = useState('');
+-  const [startCrcListener, setStartCrcListener] = useState(false);
+ 
+   const anketDataStatusCode = profileData?.anketDataStatus?.[0]?.anketDataStatusCode;
+   const isAnketDataProcessing = anketDataStatusCode === 'Processing';
+@@ -147,17 +146,18 @@ const PersonalInformation = () => {
+   );
+ 
+   useEffect(() => {
+-    if (!startCrcListener) return;
++    if (!requestGuid) return;
+     const listener = (data: ProfileFileChangedType) => {
+-      const crc = data.response.PersonProfileFileList[0].CRC;
+-      setCrcCode(crc);
+-      if (crc) setStartCrcListener(false);
++      const file = data?.response?.PersonProfileFileList?.find(
++        (item) => item.CRC && item.Request_Guid?.toLowerCase() === requestGuid.toLowerCase(),
++      );
++      if (file) setCrcCode(file.CRC);
+     };
+     const unsubscribe = Notifications.subscribe('ProfileFileChanged', listener);
+     return () => {
+       unsubscribe();
+     };
+-  }, [setCrcCode, startCrcListener]);
++  }, [requestGuid, setCrcCode]);
+ 
+   useEffect(() => {
+     if (formDraft?.requestGuid) {
+@@ -183,7 +183,6 @@ const PersonalInformation = () => {
+     setRequestGuid('');
+     setDraftStatus('');
+     setSectorErrors([]);
+-    setStartCrcListener(false);
+     setCrcCode('');
+   }, [
+     setActiveSector,
+@@ -192,7 +191,6 @@ const PersonalInformation = () => {
+     setRequestGuid,
+     setRequiredDocumentsSector,
+     setSectorErrors,
+-    setStartCrcListener,
+     setCrcCode,
+   ]);
+ 
+@@ -303,7 +301,6 @@ const PersonalInformation = () => {
+         setActiveSector('isError');
+         setIsSaveLoading(false);
+       } else {
+-        setStartCrcListener(true);
+         setIsSaveLoading(false);
+         onCheckListFinished(checklistResult.data);
+       }
