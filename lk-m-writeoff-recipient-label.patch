@@ -1,0 +1,23 @@
+diff --git a/src/modules/Transfers/pages/SecuritiesWriteOff/SecuritiesWriteOff.tsx b/src/modules/Transfers/pages/SecuritiesWriteOff/SecuritiesWriteOff.tsx
+index f128534..54fbc7b 100644
+--- a/src/modules/Transfers/pages/SecuritiesWriteOff/SecuritiesWriteOff.tsx
++++ b/src/modules/Transfers/pages/SecuritiesWriteOff/SecuritiesWriteOff.tsx
+@@ -1284,15 +1284,15 @@ const SecuritiesWriteOff = () => {
+               />
+               {isWithRights && (
+                 <Input
+-                  label="Поставщик:"
++                  label="Получатель:"
+                   className={styles.sideField}
+                   classNameLabel={styles.sideFieldLabel}
+                   classNameDescription={styles.fieldHint}
+-                  placeholder="ФИО поставщика ценных бумаг"
++                  placeholder="ФИО получателя ценных бумаг"
+                   scale="small"
+                   value={nonSbp.supplierName}
+                   status={fieldErrors.supplierName ? 'error' : null}
+-                  description={fieldErrors.supplierName ?? 'ФИО поставщика ценных бумаг'}
++                  description={fieldErrors.supplierName ?? 'ФИО получателя ценных бумаг'}
+                   onChange={(event) => {
+                     clearFieldError('supplierName');
+                     patchNonSbp({ supplierName: event.target.value });
