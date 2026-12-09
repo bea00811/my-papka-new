@@ -1,0 +1,122 @@
+diff --git a/src/modules/PersonalInformation/components/HDO/helper.ts b/src/modules/PersonalInformation/components/HDO/helper.ts
+index 3081e11..a531a06 100644
+--- a/src/modules/PersonalInformation/components/HDO/helper.ts
++++ b/src/modules/PersonalInformation/components/HDO/helper.ts
+@@ -69,6 +69,36 @@ export const buildHdoSelections = (
+ 
+   return selections;
+ };
++/** For MultiValue:false keep only the latest saved category checked; extras stay in oldHdoData for D. */
++export const limitSingleValueSelections = (
++  sections: HdoSection[],
++  selections: HdoSelections,
++  saved: SavedHdoRelation[] = [],
++): HdoSelections => {
++  const next: HdoSelections = { ...selections };
++
++  sections.forEach((section) => {
++    if (section.multiValue) return;
++
++    const categoryCodes = new Set(
++      (section.categories ?? []).map((category) => category.code.toUpperCase()),
++    );
++    const savedInSection = saved.filter((item) =>
++      categoryCodes.has((item.businessRelationCategoryCode || '').toUpperCase()),
++    );
++    if (savedInSection.length <= 1) return;
++
++    const keepCode = savedInSection[savedInSection.length - 1].businessRelationCategoryCode;
++    (section.categories ?? []).forEach((category) => {
++      if (!next[category.code]?.checked) return;
++      if (category.code.toUpperCase() !== keepCode.toUpperCase()) {
++        next[category.code] = emptyHdoSelection();
++      }
++    });
++  });
++
++  return next;
++};
+ export const isHdoIncomplete = (sections: HdoSection[], selections: HdoSelections) => {
+   if (!sections.length) return true;
+ 
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+index 3ff0801..9e336f9 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useGetInitialHdoData2.ts
+@@ -2,7 +2,7 @@ import { useEffect } from 'react';
+ 
+ import { BusinessRelationsType, DraftProfileResponse } from 'types/investmentProfile';
+ 
+-import { buildHdoSelections, flattenHdoTree } from '../helper';
++import { buildHdoSelections, flattenHdoTree, limitSingleValueSelections } from '../helper';
+ import { HDOStateType, HdoSection } from '../types';
+ 
+ export function useGetInitialHdoData2(
+@@ -20,9 +20,13 @@ export function useGetInitialHdoData2(
+         ? flattenHdoTree(formDraft.personBusinessRelationTree ?? [])
+         : businessRelations;
+ 
++    const fromDraft = buildHdoSelections(sections, saved);
++
+     setState({
+-      newHdoData: buildHdoSelections(sections, saved),
+-      oldHdoData: buildHdoSelections(sections, saved),
++      // Keep every draft row so save can send D for extras in MultiValue:false sections.
++      oldHdoData: fromDraft,
++      // Screen shows only one value per MultiValue:false section.
++      newHdoData: limitSingleValueSelections(sections, fromDraft, saved),
+     });
+   }, [businessRelations, formDraft, isFormDraftError, sections, setState]);
+ }
+diff --git a/src/modules/PersonalInformation/components/HDO/HDO.tsx b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+index ca46c61..9f3ecad 100644
+--- a/src/modules/PersonalInformation/components/HDO/HDO.tsx
++++ b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+@@ -103,7 +103,9 @@ const HDO2: FC<HDOProps> = ({
+ 
+   useEffect(() => {
+     if (!requestGuid) return;
+-    getFormDraft({ requestGuid, datasets: 'PersonData,PersonBusinessRelationTree' });
++    // Always refetch: a cached draft hides previously saved rows, so a later change
++    // is sent as I instead of D+I and MultiValue:false sections accumulate values.
++    getFormDraft({ requestGuid, datasets: 'PersonData,PersonBusinessRelationTree' }, false);
+   }, [getFormDraft, requestGuid]);
+ 
+   const { saveData, isSaving } = useSaveHdoData(
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+index 42f8400..4368a59 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+@@ -55,6 +55,8 @@ export function useSaveHdoData(
+     try {
+       throwIfPersonalDataResponseHasError(await savePersonData({ requestGuid }).unwrap());
+ 
++      const changes: RequestBusinessDataType[] = [];
++
+       for (const code of codes) {
+         const prev = oldHdoData[code];
+         const next = newHdoData[code];
+@@ -71,10 +73,20 @@ export function useSaveHdoData(
+           businessRelationCategoryCode: code,
+         };
+ 
+-        if (source.typeCode) body.businessRelationTypeCode = source.typeCode;
+-        if (source.relationCode) body.businessRelationCode = source.relationCode;
+-        if (source.other) body.businessRelationOther = source.other;
++        if (isChecked) {
++          if (source.typeCode) body.businessRelationTypeCode = source.typeCode;
++          if (source.relationCode) body.businessRelationCode = source.relationCode;
++          if (source.other) body.businessRelationOther = source.other;
++        }
++
++        changes.push(body);
++      }
++
++      // Delete first so MultiValue:false replacements do not hit uniqueness errors.
++      const actionOrder: Record<string, number> = { D: 0, U: 1, I: 2 };
++      changes.sort((left, right) => actionOrder[left.action] - actionOrder[right.action]);
+ 
++      for (const body of changes) {
+         throwIfPersonalDataResponseHasError(await saveBusinessRelations(body).unwrap());
+       }
+ 
