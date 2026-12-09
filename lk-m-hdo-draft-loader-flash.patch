@@ -1,0 +1,15 @@
+diff --git a/src/modules/PersonalInformation/components/HDO/HDO.tsx b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+index 9f3ecad..e61a7b2 100644
+--- a/src/modules/PersonalInformation/components/HDO/HDO.tsx
++++ b/src/modules/PersonalInformation/components/HDO/HDO.tsx
+@@ -210,7 +210,9 @@ const HDO2: FC<HDOProps> = ({
+     };
+   }, [notificationLabel, showNotification, snackbarTopAlert]);
+ 
+-  if (isSaving || isHdoLoading || isFormDraftLoading) {
++  // Don't replace the whole screen while draft refetches — that caused a visible flash on every open.
++  // Dictionary load and save still use the page loader.
++  if (isSaving || isHdoLoading) {
+     return <CircleLoader type="page" brandColor />;
+   }
+ 
