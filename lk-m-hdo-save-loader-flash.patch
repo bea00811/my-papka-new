@@ -1,0 +1,57 @@
+diff --git a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+index 4368a59..f31d49b 100644
+--- a/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
++++ b/src/modules/PersonalInformation/components/HDO/hooks/useSaveHdoData.ts
+@@ -1,4 +1,4 @@
+-import { Dispatch, SetStateAction, useCallback } from 'react';
++import { Dispatch, SetStateAction, useCallback, useState } from 'react';
+ 
+ import { useSnackbars } from '@aurora/components';
+ import { MSG_CANT_SAVE_CHANGES } from 'const/messages';
+@@ -29,12 +29,13 @@ export function useSaveHdoData(
+   state: HDOStateType,
+ ) {
+   const { snackbarTopAlert } = useSnackbars();
++  // Keep loader until goBack: RTK isLoading clears before navigation and the HDO form flashes.
++  const [isSaving, setIsSaving] = useState(false);
+   const [cancelForm] = useCancelFormDraftMutation();
+-  const [saveBusinessRelations, { isLoading: isSaveBusinessRelationsLoading }] =
+-    useSaveFormBusinessRelationsMutation();
+-  const [saveFormDraft, { isLoading: isSaveFormDraftLoading }] = useSaveFormDraftMutation();
+-  const [checkForm, { isLoading: isCheckFormLoading }] = useLazyCheckFormQuery();
+-  const [savePersonData, { isLoading: isSavePersonDataLoading }] = useSaveFormPersonDataMutation();
++  const [saveBusinessRelations] = useSaveFormBusinessRelationsMutation();
++  const [saveFormDraft] = useSaveFormDraftMutation();
++  const [checkForm] = useLazyCheckFormQuery();
++  const [savePersonData] = useSaveFormPersonDataMutation();
+ 
+   const showSaveError = useCallback(
+     (error: unknown) => {
+@@ -52,6 +53,7 @@ export function useSaveHdoData(
+     const { oldHdoData, newHdoData } = state;
+     const codes = Object.keys({ ...oldHdoData, ...newHdoData });
+ 
++    setIsSaving(true);
+     try {
+       throwIfPersonalDataResponseHasError(await savePersonData({ requestGuid }).unwrap());
+ 
+@@ -98,6 +100,7 @@ export function useSaveHdoData(
+       setPersonalSectors(updatedSectors);
+       goBack();
+     } catch (error) {
++      setIsSaving(false);
+       showSaveError(error);
+       await cancelForm({ requestGuid });
+     }
+@@ -117,10 +120,6 @@ export function useSaveHdoData(
+ 
+   return {
+     saveData,
+-    isSaving:
+-      isSaveBusinessRelationsLoading ||
+-      isSaveFormDraftLoading ||
+-      isSavePersonDataLoading ||
+-      isCheckFormLoading,
++    isSaving,
+   };
+ }
