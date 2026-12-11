@@ -1,0 +1,65 @@
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
+index b098b34..bd9edf7 100644
+--- a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
++++ b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
+@@ -52,7 +52,8 @@
+ }
+ 
+ .notification,
+-.btnNotification {
++.btnNotification,
++.additionalResidenceWarning {
+   display: flex;
+   background-color: $colorAttentionBackground;
+   border-radius: $rnd2;
+@@ -63,6 +64,11 @@
+   margin-bottom: $spacing4;
+ }
+ 
++.additionalResidenceWarning {
++  align-items: flex-start;
++  margin-top: $spacing6;
++}
++
+ .icon {
+   display: flex;
+   flex-direction: column;
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
+index be62fb8..2840d59 100644
+--- a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
++++ b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
+@@ -23,7 +23,7 @@ import defaultIcon from 'images/icons/defaultSnackBar.png';
+ import ExclamationIcon from './ExclamationIcon';
+ import styles from './TaxesResidence.module.pcss';
+ import AdditionalResidency from './components/AdditionalResidency/AdditionalResidency';
+-import { initResidenceState } from './const';
++import { ADDITIONAL_RESIDENCE_WARNING, initResidenceState } from './const';
+ import { checkForm } from './helper';
+ import useFormSave from './hooks/useFormSave';
+ import { useGetInitialResidenceData } from './hooks/useGetInitialResidenceData';
+@@ -243,6 +243,14 @@ const TaxesResidence: FC<TaxesResidenceProps> = ({
+                   disabled={disabled}
+                 />
+               </RadioFormGroup>
++              {!isNonResident && (
++                <div className={styles.additionalResidenceWarning}>
++                  <div className={styles.icon}>
++                    <ExclamationIcon />
++                  </div>
++                  <Text type="labelRegular">{ADDITIONAL_RESIDENCE_WARNING}</Text>
++                </div>
++              )}
+               {isAdditionalResidence && (
+                 <>
+                   <div className={styles.spacer} />
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/const.ts b/src/modules/PersonalInformation/components/TaxesResidence/const.ts
+index ba11bb1..242e847 100644
+--- a/src/modules/PersonalInformation/components/TaxesResidence/const.ts
++++ b/src/modules/PersonalInformation/components/TaxesResidence/const.ts
+@@ -32,3 +32,6 @@ export const initResidenceState: TaxesResidenceStateType = {
+ 
+ export const TAXES_RESIDENCE_ERROR_FIELD_CODES = ['CRS.General'];
+ 
++export const ADDITIONAL_RESIDENCE_WARNING =
++  'Внимание: указание дополнительного налогового резидентства изменит Ваш статус на «нерезидент» для расчёта НДФЛ. Вернуть статус резидента можно только после подтверждения нахождения в РФ более 183 дней (по НК РФ). Подробнее: clients_support@investpalata.ru, 8 800 775-1945';
++
