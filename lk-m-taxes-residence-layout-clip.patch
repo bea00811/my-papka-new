@@ -1,0 +1,41 @@
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
+--- a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
++++ b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.module.pcss
+@@ -11,7 +11,11 @@
+ .container {
+   margin-top: 20px;
+   max-height: calc(100% - 50px);
+-  overflow-y: scroll;
++  margin-left: -$spacing5;
++  margin-right: -$spacing5;
++  padding-left: $spacing5;
++  padding-right: $spacing5;
++  overflow-y: auto;
+   -ms-overflow-style: none; /* Internet Explorer 10+ */
+   scrollbar-width: none; /* Firefox */
+   &::-webkit-scrollbar {
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
+--- a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
++++ b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
+@@ -12,8 +12,7 @@
+ 
+ .autocompleteContent {
+   z-index: 10;
+   width: 100%;
+-  min-width: 100%;
+ }
+ 
+ .autocomplete.autocomplete {
+@@ -26,9 +25,11 @@
+ }
+ 
+ .autocompletePopover.autocompletePopover {
+   left: 0;
+-  width: 100%;
++  right: 0;
++  width: auto;
+   max-width: 100%;
++  box-sizing: border-box;
+ }
+ 
+ .input.input {
