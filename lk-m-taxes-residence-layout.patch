@@ -1,0 +1,52 @@
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
+index e7090b8..3bf9060 100644
+--- a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
++++ b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.module.pcss
+@@ -11,18 +11,32 @@
+ }
+ 
+ .autocompleteContent {
+-  position: relative;
+   z-index: 10;
++  width: 100%;
++  min-width: 100%;
+ }
+ 
+-.autocomplete {
++.autocomplete.autocomplete {
++  position: relative;
++  width: 100%;
++  margin-left: 0;
++  margin-right: 0;
+   padding-left: 0;
+   padding-right: 0;
+ }
+ 
+-.input {
++.autocompletePopover.autocompletePopover {
++  left: 0;
++  width: 100%;
++  max-width: 100%;
++}
++
++.input.input {
+   margin-top: $spacing6;
++  margin-left: 0;
++  margin-right: 0;
+   padding: 0;
++  width: 100%;
+ }
+ 
+ .changeRiskGroup {
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.tsx b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.tsx
+index 108a1de..02b33b7 100644
+--- a/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.tsx
++++ b/src/modules/PersonalInformation/components/TaxesResidence/components/AdditionalResidenceItem/AdditionalResidenceItem.tsx
+@@ -91,6 +91,7 @@ const AdditionalResidenceItem = ({
+       <Autocomplete
+         classNameContent={styles.autocompleteContent}
+         className={styles.autocomplete}
++        classNamePopover={styles.autocompletePopover}
+         list={countryList}
+         name="mainAddress"
+         onChange={onCountryInputChange}
