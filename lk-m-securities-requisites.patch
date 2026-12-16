@@ -1,0 +1,260 @@
+diff --git a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss
+new file mode 100644
+index 0000000..2eac293
+--- /dev/null
++++ b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss
+@@ -0,0 +1,67 @@
++.page {
++  min-height: 100%;
++  background: $colorBackground2;
++}
++
++.wrapper {
++  padding: $spacing5;
++}
++
++.wrapperDesktop {
++  max-width: $adaptive_width;
++  width: $width_full;
++  margin: 0 auto;
++  padding: 0 $spacing5 $spacing5;
++}
++
++.pageTitle {
++  display: block;
++  margin-bottom: $spacing5;
++  font-family: Inter, sans-serif;
++  font-weight: $fnt_semi_bold;
++  font-size: $fnt_size_xxx_large;
++  line-height: $line_height_xxx_large;
++  letter-spacing: 0.01em;
++}
++
++.card {
++  background: $colorBackground;
++  border-radius: $rnd4;
++  padding: $spacing5;
++}
++
++.accountTitle {
++  display: block;
++  margin: $spacing6 0 $spacing4;
++}
++
++.field {
++  display: flex;
++  justify-content: space-between;
++  align-items: center;
++  margin-top: $spacing5;
++}
++
++.label {
++  margin-bottom: $spacing2;
++  color: $colorForeground2;
++}
++
++.copyIcon {
++  height: $spacing6;
++  width: $spacing6;
++  cursor: pointer;
++  flex-shrink: 0;
++  margin-left: $spacing4;
++}
++
++.copyAlert {
++  top: unset !important;
++  bottom: 84px;
++}
++
++.notice {
++  display: block;
++  margin: $spacing6 0;
++  color: $colorForeground2;
++}
+diff --git a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx
+new file mode 100644
+index 0000000..f331193
+--- /dev/null
++++ b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx
+@@ -0,0 +1,141 @@
++import { useNavigate } from 'react-router-dom';
++import { CopyToClipboard } from 'react-copy-to-clipboard';
++
++import { Button, Text } from '@aurora/components';
++import { ROUTE_TRANSFERS } from 'const/routes';
++
++import { isMobileDevice } from 'core/DeviceDetector';
++
++import { SECURITIES_REQUISITES_PAGE_TITLE } from 'modules/Transfers/constants';
++
++import { HeaderPage } from 'components';
++import { createAlertNotification } from 'components/Alert/createAlertNotification';
++
++import { ReactComponent as CopySvg } from 'images/raw-icons/copy.svg';
++
++import styles from './SecuritiesRequisites.module.pcss';
++
++const PRINT_TITLE = 'Реквизиты для зачисления ценных бумаг (только НРД)';
++
++const COMMON_FIELDS = [
++  ['Депонент/Получатель', 'ООО «Инвестиционная палата»'],
++  ['Тип счета депо', 'Номинальный держатель'],
++] as const;
++
++const ACCOUNTS = [
++  {
++    title: 'Торговый счет депо (для совершения торговых операций на Московской бирже)',
++    fields: [
++      ['Код (Идентификатор)', 'RC0252900000'],
++      ['Номер счета депо', 'HL121227040C'],
++      ['Номер раздела счета депо', '36RC0252900000F00'],
++    ],
++  },
++  {
++    title: 'Основной (неторговый) счет депо (для совершения внебиржевых сделок)',
++    fields: [
++      ['Код (Идентификатор)', 'RC0252900000'],
++      ['Номер счета депо', 'RL080408014B'],
++      ['Номер раздела счета депо', '00000000000000000'],
++    ],
++  },
++] as const;
++
++const NSD_CONTRACT = ['Договор междепозитарного счета депо', '№ 2529/ДМС-3 от 07.04.2008г.'] as const;
++
++const NOTICE =
++  'Обращаем внимание: значения параметров «Дата сделки», «Дата расчетов» и «Референс» должны в точности совпадать со значениями соответствующих полей встречного поручения, которое Вы подавали другому брокеру для списания ценных бумаг.';
++
++const CopyField = ({ label, value }: { label: string; value: string }) => {
++  const onCopy = () => {
++    createAlertNotification({
++      text: 'Скопировано',
++      status: 'info',
++      className: styles.copyAlert,
++    });
++  };
++
++  return (
++    <div className={styles.field}>
++      <div>
++        <Text type="labelRegular" className={styles.label}>
++          {label}
++        </Text>
++        <Text type="bodyRegular">{value}</Text>
++      </div>
++      <CopyToClipboard text={value} onCopy={onCopy}>
++        <div className={styles.copyIcon}>
++          <CopySvg />
++        </div>
++      </CopyToClipboard>
++    </div>
++  );
++};
++
++const fieldHtml = (label: string, value: string) => `<p><b>${label}</b><br>${value}</p>`;
++
++const printRequisites = () => {
++  const accounts = ACCOUNTS.map((account) => {
++    const fields = account.fields.map(([label, value]) => fieldHtml(label, value)).join('');
++    return `<h2>${account.title}</h2>${fields}`;
++  }).join('');
++  const body = `${COMMON_FIELDS.map(([label, value]) => fieldHtml(label, value)).join('')}${accounts}${fieldHtml(
++    NSD_CONTRACT[0],
++    NSD_CONTRACT[1],
++  )}<p>${NOTICE}</p>`;
++  const popup = window.open('', '_blank');
++  if (!popup) return;
++  popup.document.write(
++    `<html><head><title>${PRINT_TITLE}</title></head><body style="font-family:Inter,sans-serif;padding:24px"><h1>${PRINT_TITLE}</h1>${body}</body></html>`,
++  );
++  popup.document.close();
++  popup.focus();
++  popup.print();
++};
++
++const SecuritiesRequisites = () => {
++  const navigate = useNavigate();
++  const isMobile = isMobileDevice();
++
++  return (
++    <div className={styles.page}>
++      {isMobile && (
++        <HeaderPage
++          title={SECURITIES_REQUISITES_PAGE_TITLE}
++          documentTitle={SECURITIES_REQUISITES_PAGE_TITLE}
++          leftIconVariant="back"
++          onLeftIconClick={() => navigate(ROUTE_TRANSFERS)}
++          showDivider
++        />
++      )}
++      <div className={isMobile ? styles.wrapper : styles.wrapperDesktop}>
++        {!isMobile && <Text className={styles.pageTitle}>{SECURITIES_REQUISITES_PAGE_TITLE}</Text>}
++        <div className={styles.card}>
++          <Text type="bodySemiBold">{PRINT_TITLE}</Text>
++          {COMMON_FIELDS.map(([label, value]) => (
++            <CopyField key={label} label={label} value={value} />
++          ))}
++          {ACCOUNTS.map((account) => (
++            <section key={account.title}>
++              <Text type="bodySemiBold" className={styles.accountTitle}>
++                {account.title}
++              </Text>
++              {account.fields.map(([label, value]) => (
++                <CopyField key={`${account.title}-${label}`} label={label} value={value} />
++              ))}
++            </section>
++          ))}
++          <CopyField label={NSD_CONTRACT[0]} value={NSD_CONTRACT[1]} />
++          <Text type="labelRegular" className={styles.notice}>
++            {NOTICE}
++          </Text>
++          <Button variant="secondary" onClick={printRequisites}>
++            Печатная форма
++          </Button>
++        </div>
++      </div>
++    </div>
++  );
++};
++
++export default SecuritiesRequisites;
+diff --git a/src/modules/Transfers/pages/SecuritiesRequisites/index.tsx b/src/modules/Transfers/pages/SecuritiesRequisites/index.tsx
+index 09ee82f..608494a 100644
+--- a/src/modules/Transfers/pages/SecuritiesRequisites/index.tsx
++++ b/src/modules/Transfers/pages/SecuritiesRequisites/index.tsx
+@@ -1,7 +1 @@
+-import { SECURITIES_REQUISITES_PAGE_TITLE } from 'modules/Transfers/constants';
+-import SecuritiesStub from 'modules/Transfers/pages/SecuritiesStub/SecuritiesStub';
+-
+-const SecuritiesRequisites = () => <SecuritiesStub title={SECURITIES_REQUISITES_PAGE_TITLE} />;
+-
+-export default SecuritiesRequisites;
+-
++export { default } from './SecuritiesRequisites';
+diff --git a/src/modules/Transfers/pages/Transfers/Transfers.tsx b/src/modules/Transfers/pages/Transfers/Transfers.tsx
+index 2492a1c..05bd81a 100644
+--- a/src/modules/Transfers/pages/Transfers/Transfers.tsx
++++ b/src/modules/Transfers/pages/Transfers/Transfers.tsx
+@@ -4,6 +4,7 @@ import { ActionCell, Card, Text } from '@aurora/components';
+ import {
+   ROUTE_REQUISITES_VIEW,
+   ROUTE_SECURITIES_CREDITING,
++  ROUTE_SECURITIES_REQUISITES,
+   ROUTE_SECURITIES_WRITEOFF,
+   ROUTE_WITHDRAWAL,
+ } from 'const/routes';
+@@ -65,6 +66,14 @@ const Transfers = () => {
+   ].filter((item) => item.visible);
+ 
+   const securitiesItems: TransferMenuItem[] = [
++    {
++      id: 'securities-requisites',
++      title: 'Реквизиты для зачисления',
++      description: 'Отобразить реквизиты для зачисления ценных бумаг',
++      link: ROUTE_SECURITIES_REQUISITES,
++      icon: <TransferIcon1 />,
++      visible: true,
++    },
+     {
+       id: 'securities-crediting',
+       title: 'Зачисление ценных бумаг',
