@@ -1,0 +1,49 @@
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
+--- a/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
++++ b/src/modules/PersonalInformation/components/TaxesResidence/TaxesResidence.tsx
+@@ -23,7 +23,12 @@ import defaultIcon from 'images/icons/defaultSnackBar.png';
+ import ExclamationIcon from './ExclamationIcon';
+ import styles from './TaxesResidence.module.pcss';
+ import AdditionalResidency from './components/AdditionalResidency/AdditionalResidency';
+-import { ADDITIONAL_RESIDENCE_WARNING, initResidenceState } from './const';
++import {
++  ADDITIONAL_RESIDENCE_SUPPORT_EMAIL,
++  ADDITIONAL_RESIDENCE_WARNING_AFTER,
++  ADDITIONAL_RESIDENCE_WARNING_BEFORE,
++  initResidenceState,
++} from './const';
+ import { checkForm } from './helper';
+ import useFormSave from './hooks/useFormSave';
+ import { useGetInitialResidenceData } from './hooks/useGetInitialResidenceData';
+@@ -248,7 +253,16 @@ const TaxesResidence: FC<TaxesResidenceProps> = ({
+                   <div className={styles.icon}>
+                     <ExclamationIcon />
+                   </div>
+-                  <Text type="labelRegular">{ADDITIONAL_RESIDENCE_WARNING}</Text>
++                  <Text type="labelRegular">
++                    {ADDITIONAL_RESIDENCE_WARNING_BEFORE}{' '}
++                    <a
++                      href={`mailto:${ADDITIONAL_RESIDENCE_SUPPORT_EMAIL}`}
++                      style={{ color: '#3366ff' }}
++                    >
++                      {ADDITIONAL_RESIDENCE_SUPPORT_EMAIL}
++                    </a>
++                    {ADDITIONAL_RESIDENCE_WARNING_AFTER}
++                  </Text>
+                 </div>
+               )}
+               {isAdditionalResidence && (
+diff --git a/src/modules/PersonalInformation/components/TaxesResidence/const.ts b/src/modules/PersonalInformation/components/TaxesResidence/const.ts
+--- a/src/modules/PersonalInformation/components/TaxesResidence/const.ts
++++ b/src/modules/PersonalInformation/components/TaxesResidence/const.ts
+@@ -33,4 +33,8 @@
+ export const TAXES_RESIDENCE_ERROR_FIELD_CODES = ['CRS.General'];
+ 
+-export const ADDITIONAL_RESIDENCE_WARNING =
+-  'Внимание: указание дополнительного налогового резидентства изменит Ваш статус на «нерезидент» для расчёта НДФЛ. Вернуть статус резидента можно только после подтверждения нахождения в РФ более 183 дней (по НК РФ). Подробнее: clients_support@investpalata.ru, 8 800 775-1945';
++export const ADDITIONAL_RESIDENCE_WARNING_BEFORE =
++  'Внимание: указание дополнительного налогового резидентства изменит Ваш статус на «нерезидент» для расчёта НДФЛ. Вернуть статус резидента можно только после подтверждения нахождения в РФ более 183 дней (по НК РФ). Подробнее:';
++
++export const ADDITIONAL_RESIDENCE_SUPPORT_EMAIL = 'clients_support@investpalata.ru';
++
++export const ADDITIONAL_RESIDENCE_WARNING_AFTER = ', 8 800 775-1945';
