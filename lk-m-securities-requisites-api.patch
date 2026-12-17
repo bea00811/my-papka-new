@@ -1,0 +1,323 @@
+diff --git a/src/core/api/apiConstants.ts b/src/core/api/apiConstants.ts
+--- a/src/core/api/apiConstants.ts
++++ b/src/core/api/apiConstants.ts
+@@ -166,6 +166,7 @@ export const API_REQUEST_VERIFY_QUIZ = API_REQUEST_URL + '/quiz/verify';
+ // Реквизиты
+ export const API_REQUEST_BANKDETAILS_LIST = API_REQUEST_URL + '/persons/current/bank_details';
+ export const API_REQUEST_BANKDETAILS = API_REQUEST_URL_V3 + '/persons/all/broker_bank_details';
++export const API_REQUEST_DEPO_DETAILS = API_REQUEST_URL + '/persons/all/depo_details';
+ export const API_REQUEST_BANKDETAILS_DELETE__CREATE_REQUEST =
+   API_REQUEST_URL + '/persons/current/bank_details';
+
+diff --git a/src/core/api/requisites.ts b/src/core/api/requisites.ts
+index c4e2a0e..3e0afe2 100644
+--- a/src/core/api/requisites.ts
++++ b/src/core/api/requisites.ts
+@@ -5,10 +5,12 @@ import {
+   AllRequisitesResponse,
+   ConfirmResponse,
+   DeleteRequisitesResponse,
++  DepoDetailsResponse,
+ } from 'types/requisites';
+ 
+ import {
+   API_REQUEST_BANKDETAILS,
++  API_REQUEST_DEPO_DETAILS,
+   API_REQUEST_BANKDETAILS_ADD__CREATE_REQUEST,
+   API_REQUEST_BANKDETAILS_DELETE__CREATE_REQUEST,
+   API_REQUEST_BANKDETAILS_LIST,
+@@ -46,6 +48,11 @@ export const requisitesApi = apiWithTag.injectEndpoints({
+       }),
+       providesTags: () => ['Requisite'],
+     }),
++    getDepoDetails: builder.query<DepoDetailsResponse, void>({
++      query: () => ({
++        url: API_REQUEST_DEPO_DETAILS,
++      }),
++    }),
+     getAllBankDetails: builder.query<AllRequisitesResponse, void>({
+       query: (params) => ({
+         url: API_REQUEST_BANKDETAILS,
+@@ -67,6 +74,7 @@ export const {
+   useAddRequisitesMutation,
+   useGetAllRequisitesQuery,
+   useGetAllBankDetailsQuery,
++  useGetDepoDetailsQuery,
+   useDeleteMutation,
+   useConfirmMutation,
+ } = requisitesApi;
+diff --git a/src/types/requisites/models.ts b/src/types/requisites/models.ts
+index 43da197..502d038 100644
+--- a/src/types/requisites/models.ts
++++ b/src/types/requisites/models.ts
+@@ -29,3 +29,20 @@ type BankDetailsCurr = {
+ 
+ export type BankDetails = BankDetailsRub & BankDetailsCurr;
+ 
++export type DepoDetail = {
++  name: string;
++  description: string;
++  payee: string;
++  accountType: string;
++  depoAccountType: string;
++  accountCode: string;
++  accountNumber: string;
++  sectionNumber: string;
++  depoAgreement: string;
++  globalDepoAgreement: string;
++};
++
++export type DepoDisclaimer = {
++  disclaimer: string;
++};
++
+diff --git a/src/types/requisites/responses.ts b/src/types/requisites/responses.ts
+index 8bfba18..3b01cad 100644
+--- a/src/types/requisites/responses.ts
++++ b/src/types/requisites/responses.ts
+@@ -1,6 +1,6 @@
+ import { OtpChallenge } from 'types/auth';
+ 
+-import { BankDetails } from './models';
++import { BankDetails, DepoDetail, DepoDisclaimer } from './models';
+ 
+ export type AddRequisitesResponse = {
+   ftpPath: string;
+@@ -16,6 +16,11 @@ export type AllRequisitesResponse = {
+   bankDetails: BankDetails[];
+ };
+ 
++export type DepoDetailsResponse = {
++  depoDetails: DepoDetail[];
++  depoDisclaimer: DepoDisclaimer[];
++};
++
+ export type DeleteRequisitesResponse = {
+   ftpPath: string;
+   formatName: 'PDF';
+diff --git a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss
+--- a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss
++++ b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.module.pcss
+@@ -30,9 +30,18 @@
+   padding: $spacing5;
+ }
+ 
+-.accountTitle {
++.description {
++  color: $colorForeground2;
++}
++
++.back {
+   display: block;
+-  margin: $spacing6 0 $spacing4;
++  margin-bottom: $spacing4;
++  padding: 0;
++  border: 0;
++  background: none;
++  color: $colorAccent;
++  cursor: pointer;
+ }
+ 
+ .field {
+diff --git a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx
+--- a/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx
++++ b/src/modules/Transfers/pages/SecuritiesRequisites/SecuritiesRequisites.tsx
+@@ -1,10 +1,12 @@
++import { useState } from 'react';
+ import { useNavigate } from 'react-router-dom';
+ import { CopyToClipboard } from 'react-copy-to-clipboard';
+ 
+-import { Button, Text } from '@aurora/components';
++import { ActionCell, Button, CircleLoader, Text } from '@aurora/components';
+ import { ROUTE_TRANSFERS } from 'const/routes';
+ 
+ import { isMobileDevice } from 'core/DeviceDetector';
++import { useGetDepoDetailsQuery } from 'core/api/requisites';
+ 
+ import { SECURITIES_REQUISITES_PAGE_TITLE } from 'modules/Transfers/constants';
+ 
+@@ -13,39 +15,23 @@
+ 
+ import { ReactComponent as CopySvg } from 'images/raw-icons/copy.svg';
+ 
++import { DepoDetail } from 'types/requisites';
++
+ import styles from './SecuritiesRequisites.module.pcss';
+ 
+ const PRINT_TITLE = 'Реквизиты для зачисления ценных бумаг (только НРД)';
+ 
+-const COMMON_FIELDS = [
+-  ['Депонент/Получатель', 'ООО «Инвестиционная палата»'],
+-  ['Тип счета депо', 'Номинальный держатель'],
+-] as const;
++const detailFields = (item: DepoDetail) =>
++  [
++    ['Депонент/Получатель', item.payee],
++    ['Тип счета депо', item.accountType],
++    ['Код (Идентификатор)', item.accountCode],
++    ['Номер счета депо', item.accountNumber],
++    ['Номер раздела счета депо', item.sectionNumber],
++    ['Депозитарный договор счета депо', item.depoAgreement],
++    ['Договор междепозитарного счета депо', item.globalDepoAgreement],
++  ].filter((field): field is [string, string] => Boolean(field[1]));
+ 
+-const ACCOUNTS = [
+-  {
+-    title: 'Торговый счет депо (для совершения торговых операций на Московской бирже)',
+-    fields: [
+-      ['Код (Идентификатор)', 'RC0252900000'],
+-      ['Номер счета депо', 'HL121227040C'],
+-      ['Номер раздела счета депо', '36RC0252900000F00'],
+-    ],
+-  },
+-  {
+-    title: 'Основной (неторговый) счет депо (для совершения внебиржевых сделок)',
+-    fields: [
+-      ['Код (Идентификатор)', 'RC0252900000'],
+-      ['Номер счета депо', 'RL080408014B'],
+-      ['Номер раздела счета депо', '00000000000000000'],
+-    ],
+-  },
+-] as const;
+-
+-const NSD_CONTRACT = ['Договор междепозитарного счета депо', '№ 2529/ДМС-3 от 07.04.2008г.'] as const;
+-
+-const NOTICE =
+-  'Обращаем внимание: значения параметров «Дата сделки», «Дата расчетов» и «Референс» должны в точности совпадать со значениями соответствующих полей встречного поручения, которое Вы подавали другому брокеру для списания ценных бумаг.';
+-
+ const CopyField = ({ label, value }: { label: string; value: string }) => {
+   const onCopy = () => {
+     createAlertNotification({
+@@ -72,21 +58,19 @@
+   );
+ };
+ 
+-const fieldHtml = (label: string, value: string) => `<p><b>${label}</b><br>${value}</p>`;
++const escapeHtml = (value: string) =>
++  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+ 
+-const printRequisites = () => {
+-  const accounts = ACCOUNTS.map((account) => {
+-    const fields = account.fields.map(([label, value]) => fieldHtml(label, value)).join('');
+-    return `<h2>${account.title}</h2>${fields}`;
+-  }).join('');
+-  const body = `${COMMON_FIELDS.map(([label, value]) => fieldHtml(label, value)).join('')}${accounts}${fieldHtml(
+-    NSD_CONTRACT[0],
+-    NSD_CONTRACT[1],
+-  )}<p>${NOTICE}</p>`;
++const printRequisites = (item: DepoDetail, notice?: string) => {
++  const body = detailFields(item)
++    .map(([label, value]) => `<p><b>${escapeHtml(label)}</b><br>${escapeHtml(value)}</p>`)
++    .join('');
+   const popup = window.open('', '_blank');
+   if (!popup) return;
+   popup.document.write(
+-    `<html><head><title>${PRINT_TITLE}</title></head><body style="font-family:Inter,sans-serif;padding:24px"><h1>${PRINT_TITLE}</h1>${body}</body></html>`,
++    `<html><head><title>${PRINT_TITLE}</title></head><body style="font-family:Inter,sans-serif;padding:24px"><h1>${PRINT_TITLE}</h1><h2>${escapeHtml(
++      item.name,
++    )}</h2>${body}${notice ? `<p>${escapeHtml(notice)}</p>` : ''}</body></html>`,
+   );
+   popup.document.close();
+   popup.focus();
+@@ -96,7 +80,19 @@
+ const SecuritiesRequisites = () => {
+   const navigate = useNavigate();
+   const isMobile = isMobileDevice();
++  const [selected, setSelected] = useState<DepoDetail | null>(null);
++  const { data, isLoading, isError } = useGetDepoDetailsQuery();
++  const notice = data?.depoDisclaimer?.[0]?.disclaimer;
++  const details = data?.depoDetails ?? [];
+ 
++  const goBack = () => {
++    if (selected) {
++      setSelected(null);
++      return;
++    }
++    navigate(ROUTE_TRANSFERS);
++  };
++
+   return (
+     <div className={styles.page}>
+       {isMobile && (
+@@ -104,35 +100,58 @@
+           title={SECURITIES_REQUISITES_PAGE_TITLE}
+           documentTitle={SECURITIES_REQUISITES_PAGE_TITLE}
+           leftIconVariant="back"
+-          onLeftIconClick={() => navigate(ROUTE_TRANSFERS)}
++          onLeftIconClick={goBack}
+           showDivider
+         />
+       )}
+       <div className={isMobile ? styles.wrapper : styles.wrapperDesktop}>
+         {!isMobile && <Text className={styles.pageTitle}>{SECURITIES_REQUISITES_PAGE_TITLE}</Text>}
+-        <div className={styles.card}>
+-          <Text type="bodySemiBold">{PRINT_TITLE}</Text>
+-          {COMMON_FIELDS.map(([label, value]) => (
+-            <CopyField key={label} label={label} value={value} />
+-          ))}
+-          {ACCOUNTS.map((account) => (
+-            <section key={account.title}>
+-              <Text type="bodySemiBold" className={styles.accountTitle}>
+-                {account.title}
++        {isLoading && <CircleLoader brandColor />}
++        {isError && (
++          <Text type="bodyRegular">Не удалось загрузить реквизиты. Повторите попытку позже.</Text>
++        )}
++        {!isLoading && !isError && !selected && (
++          <div className={styles.card}>
++            {details.map((item, index) => (
++              <ActionCell
++                key={`${item.name}-${index}`}
++                title={item.name}
++                description={item.description}
++                classNameDescription={styles.description}
++                onClick={() => setSelected(item)}
++                separator
++                addonRight
++                arrowRight
++                hover
++              />
++            ))}
++            {!details.length && <Text type="bodyRegular">Реквизиты не найдены</Text>}
++          </div>
++        )}
++        {selected && (
++          <div className={styles.card}>
++            {!isMobile && (
++              <button type="button" className={styles.back} onClick={() => setSelected(null)}>
++                Назад
++              </button>
++            )}
++            <Text type="bodySemiBold">{selected.name}</Text>
++            <Text type="labelRegular" className={styles.description}>
++              {selected.description}
++            </Text>
++            {detailFields(selected).map(([label, value]) => (
++              <CopyField key={label} label={label} value={value} />
++            ))}
++            {notice && (
++              <Text type="labelRegular" className={styles.notice}>
++                {notice}
+               </Text>
+-              {account.fields.map(([label, value]) => (
+-                <CopyField key={`${account.title}-${label}`} label={label} value={value} />
+-              ))}
+-            </section>
+-          ))}
+-          <CopyField label={NSD_CONTRACT[0]} value={NSD_CONTRACT[1]} />
+-          <Text type="labelRegular" className={styles.notice}>
+-            {NOTICE}
+-          </Text>
+-          <Button variant="secondary" onClick={printRequisites}>
+-            Печатная форма
+-          </Button>
+-        </div>
++            )}
++            <Button variant="secondary" onClick={() => printRequisites(selected, notice)}>
++              Печатная форма
++            </Button>
++          </div>
++        )}
+       </div>
+     </div>
+   );
