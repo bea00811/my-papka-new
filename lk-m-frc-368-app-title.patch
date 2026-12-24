@@ -1,0 +1,92 @@
+diff --git a/public/index.html b/public/index.html
+--- a/public/index.html
++++ b/public/index.html
+@@ -77,7 +77,7 @@
+       work correctly both with client-side routing and a non-root public URL.
+       Learn how to configure a non-root public URL by running `npm run build`.
+     -->
+-    <title>Личный кабинет</title>
++    <title>Инвестиционная палата</title>
+   </head>
+   <body>
+     <noscript>Для входа требуется включить JavaScript</noscript>
+diff --git a/src/components/HeaderPage/HeaderPage.tsx b/src/components/HeaderPage/HeaderPage.tsx
+--- a/src/components/HeaderPage/HeaderPage.tsx
++++ b/src/components/HeaderPage/HeaderPage.tsx
+@@ -1,9 +1,7 @@
+ import { FC, useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+-import { useLocation } from 'react-router-dom';
+ 
+ import { APP_TITLE } from 'const/app';
+-import { DOCUMENT_TITLES } from 'const/documentTitles';
+ 
+ import BigHeaderContent from './BigHeaderContent';
+ import SmallHeaderContent from './SmallHeaderContent';
+@@ -15,7 +13,6 @@ const HeaderPage: FC<HeaderPageProps> = ({
+   addonRight,
+   children,
+   className,
+-  documentTitle,
+   hide,
+   indent,
+   leftIconVariant,
+@@ -28,21 +25,12 @@ const HeaderPage: FC<HeaderPageProps> = ({
+   withoutMargin,
+   isDesktop,
+ }) => {
+-  const location = useLocation();
+   const [, update] = useState<unknown>();
+   const elemRef = useRef<HTMLElement | null>(null);
+ 
+   useEffect(() => {
+-    const localTitle =
+-      documentTitle ||
+-      title ||
+-      Object.entries(DOCUMENT_TITLES).find(([key]) => location.pathname.startsWith(key))?.[1];
+-    if (localTitle) {
+-      document.title = `${localTitle} — ${APP_TITLE}`;
+-      return;
+-    }
+     document.title = APP_TITLE;
+-  }, [documentTitle, title, location.pathname]);
++  }, []);
+ 
+   useEffect(() => {
+     elemRef.current = document.querySelector('#page-header-portal');
+diff --git a/src/modules/App/App.tsx b/src/modules/App/App.tsx
+--- a/src/modules/App/App.tsx
++++ b/src/modules/App/App.tsx
+@@ -1,11 +1,13 @@
+ import { FC, useEffect } from 'react';
++import { useLocation } from 'react-router-dom';
+ import { useNetworkState, useOrientation } from 'react-use';
+ 
+ //import { HeaderBar } from '@aurora/components';
+ import cx from 'classnames';
+ 
++import { APP_TITLE } from 'const/app';
+ import { isMobileDevice } from 'core/DeviceDetector';
+ import setupLuxon from 'core/helpers/setLuxon';
+ import { setViewport } from 'core/helpers/viewport';
+ 
+ import { useAdaptive } from 'hooks/useAdaptive';
+@@ -20,6 +22,7 @@ const App: FC = ({ children }) => {
+   const { type, angle } = useOrientation();
+   const isMobile = isMobileDevice();
+   const { online } = useNetworkState();
++  const { pathname } = useLocation();
+ 
+   // const headerAdaptive = isMobile ? (
+   //   <Header />
+@@ -36,6 +39,10 @@ const App: FC = ({ children }) => {
+       createAlertNotification({ text: 'Нет подключения к сети', status: 'error' });
+     }
+   }, [online]);
++
++  useEffect(() => {
++    document.title = APP_TITLE;
++  }, [pathname]);
+ 
+   setupLuxon();
+   useAdaptive();
