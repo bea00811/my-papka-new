@@ -1,7 +1,17 @@
 diff --git a/src/modules/InstrumentPage/components/Header/Header.module.pcss b/src/modules/InstrumentPage/components/Header/Header.module.pcss
 --- a/src/modules/InstrumentPage/components/Header/Header.module.pcss
 +++ b/src/modules/InstrumentPage/components/Header/Header.module.pcss
-@@ -7,5 +7,6 @@
+@@ -1,11 +1,16 @@
+ .iconsWrapper {
+   display: flex;
+   justify-content: center;
+   align-items: center;
++
++  button {
++    cursor: pointer;
++  }
+ }
+ 
  .notesIconWrapper {
    margin-right: $spacing3;
    height: 21px;
