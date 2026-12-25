@@ -1,0 +1,78 @@
+diff --git a/src/modules/InstrumentPage/components/Header/Header.module.pcss b/src/modules/InstrumentPage/components/Header/Header.module.pcss
+--- a/src/modules/InstrumentPage/components/Header/Header.module.pcss
++++ b/src/modules/InstrumentPage/components/Header/Header.module.pcss
+@@ -7,5 +7,6 @@
+ .notesIconWrapper {
+   margin-right: $spacing3;
+   height: 21px;
+   width: 21px;
++  cursor: pointer;
+ }
+diff --git a/src/modules/InstrumentPage/components/Header/Header.tsx b/src/modules/InstrumentPage/components/Header/Header.tsx
+--- a/src/modules/InstrumentPage/components/Header/Header.tsx
++++ b/src/modules/InstrumentPage/components/Header/Header.tsx
+@@ -27,37 +27,35 @@ const Header = ({
+ }: HeaderProps) => {
+   const navigate = useNavigate();
+   const isMobile = isMobileDevice();
++
++  const actions = (
++    <div className={styles.iconsWrapper}>
++      <div className={styles.notesIconWrapper} onClick={() => onNotesClick?.()}>
++        <NotesSvg />
++      </div>
++
++      <FavoriteButtonWithBottomSheet
++        instrumentId={Number(instrumentId)}
++        tradePlaceId={Number(tradePlaceId)}
++        isFavorite={favorite}
++        onRefetch={onRefetch}
++        mode="add"
++      />
++    </div>
++  );
++
+   return isMobile ? (
+     <HeaderPage
+       title={instrumentName}
+       subtitle={instrumentCode ? `${instrumentCode} · ${tradePlaceShortName}` : tradePlaceShortName}
+       leftIconVariant="back"
+       onLeftIconClick={() => navigate(-1)}
+-      addonRight={
+-        <div className={styles.iconsWrapper}>
+-          <div className={styles.notesIconWrapper} onClick={() => onNotesClick?.()}>
+-            <NotesSvg />
+-          </div>
+-
+-          <FavoriteButtonWithBottomSheet
+-            instrumentId={Number(instrumentId)}
+-            tradePlaceId={Number(tradePlaceId)}
+-            isFavorite={favorite}
+-            onRefetch={onRefetch}
+-            mode="add"
+-          />
+-        </div>
+-      }
++      addonRight={actions}
+     />
+   ) : (
+     <>
+       <HeaderPage title={instrumentName}>
+-        <div
+-          className={cx(
+-            styles.alternativeHeaderContainer,
+-            styles.alternativeHeaderWithoutAddonRight,
+-          )}
+-        >
++        <div className={styles.alternativeHeaderContainer}>
+           <div className={cx(styles.alternativeHeaderLeft, styles.alternativeHeaderSmall)}>
+             <Button
+               iconLeft={<BackSvg />}
+@@ -82,6 +80,7 @@ const Header = ({
+               {instrumentCode ? `${instrumentCode} · ${tradePlaceShortName}` : tradePlaceShortName}
+             </Text>
+           </div>
++          <div className={styles.alternativeHeaderRight}>{actions}</div>
+         </div>
+       </HeaderPage>
+     </>
