@@ -1,0 +1,15 @@
+diff --git a/src/modules/View360/ViewPage.tsx b/src/modules/View360/ViewPage.tsx
+--- a/src/modules/View360/ViewPage.tsx
++++ b/src/modules/View360/ViewPage.tsx
+@@ -634,8 +634,8 @@ const ViewPage = () => {
+                   <div className={styles.swiperArrows}>
+                     <div className={styles.swiperArrow} onClick={() => swiperInstance?.slidePrev()}>
+-                      <ChevronLeftSvg onClick={() => swiperInstance?.slidePrev()} />
++                      <ChevronLeftSvg />
+                     </div>
+                     <div className={styles.swiperArrow} onClick={() => swiperInstance?.slideNext()}>
+-                      <ChevronRightSvg onClick={() => swiperInstance?.slideNext()} />
++                      <ChevronRightSvg />
+                     </div>
+                   </div>
+                 )}
