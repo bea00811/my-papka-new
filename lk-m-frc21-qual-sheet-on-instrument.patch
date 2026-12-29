@@ -1,0 +1,66 @@
+diff --git a/src/modules/InstrumentPage/pages/Instrument/Instrument.tsx b/src/modules/InstrumentPage/pages/Instrument/Instrument.tsx
+--- a/src/modules/InstrumentPage/pages/Instrument/Instrument.tsx
++++ b/src/modules/InstrumentPage/pages/Instrument/Instrument.tsx
+@@ -2,6 +2,7 @@
+ import { Navigate, generatePath, useNavigate, useParams } from 'react-router-dom';
+ 
+ import Button from '@aurora/button';
++import { BottomSheet } from '@aurora/components';
+ import cn from 'classnames';
+ import {
+   ROUTE_SOMETHING_WENT_WRONG,
+@@ -17,6 +18,7 @@
+ import { useLazyGetSessionTradeSignStateQuery } from 'core/api/tradePassword';
+ import { reachGoal } from 'core/helpers/analytics';
+ import { updateLimitOrdersStatus } from 'core/limitOrdersStatus/limitOrdersStatusSlice';
++import { getSession } from 'core/session/session';
+ import { setActiveTab } from 'core/tradeOrder/tradeOrderSlice';
+ 
+ import { useAppDispatch, useAppSelector } from 'hooks';
+@@ -40,6 +42,7 @@
+ import NonTradableInstrument, { isNonTradableInstrument } from 'modules/NonTradableInstrument';
+ import OrderBook from 'modules/OrderBook';
+ import PositionCards from 'modules/PositionCards';
++import IsQualBottomsheet from 'modules/TradeOrder/components/TradeOrderForm/components/IsQualBottomsheet';
+ import MiniChartPage from 'modules/TradingView/MobileTVChart/MiniChartPage';
+ 
+ import { SnackbarInfo, SnackbarInfoWrapper } from 'components';
+@@ -56,6 +59,7 @@
+   const dispatch = useAppDispatch();
+ 
+   const [hasPositionValuationByProduct, setHasPositionValuationByProduct] = useState(false);
++  const [isQualSheetOpen, setIsQualSheetOpen] = useState(false);
+   useSnackBar();
+ 
+   const [instrumentId, tradePlaceId] = getInstrumentIds(instrument);
+@@ -134,6 +138,14 @@
+   const hasNews = Boolean(infoFlags?.issuerNews);
+ 
+   const handleBtnClick = async (direction: 'buy' | 'sell') => {
++    const isUserQual = !!getSession()?.isQual;
++    const instrumentQual = !!instrumentInfo?.instrument[0]?.isQual;
++
++    if (!isUserQual && instrumentQual && (direction === 'buy' || !positions)) {
++      setIsQualSheetOpen(true);
++      return;
++    }
++
+     const response = await getSessionTradeSignState().unwrap();
+ 
+     if (response?.tradePasswordState === 'NONE') {
+@@ -303,6 +315,15 @@
+         changeTime={openedCreateOrEditNoteData?.changeTime}
+         onDismiss={handleCreateOrEditNoteBottomSheetDismiss}
+       />
++
++      <BottomSheet open={isQualSheetOpen} onDismiss={() => setIsQualSheetOpen(false)}>
++        <IsQualBottomsheet
++          onDetailsClick={() => {
++            window.location.href = 'https://investpalata.ru/%d1%87%d0%b0%d0%b2%d0%be/';
++          }}
++          onCancelClick={() => setIsQualSheetOpen(false)}
++        />
++      </BottomSheet>
+     </>
+   );
+ };
